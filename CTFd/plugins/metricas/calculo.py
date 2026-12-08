@@ -75,16 +75,14 @@ def _fecha_config(clave):
 
 
 def _banco():
-    """Desafios del banco por nombre, si el plugin del banco esta instalado."""
+    """Desafios del banco, si el plugin del banco esta instalado."""
     try:
         from flask import current_app
 
         from CTFd.plugins.banco_desafios.banco import cargar_banco, directorio_banco
     except ImportError:
-        return {}
-    return {
-        d.nombre: d for d in cargar_banco(directorio_banco(current_app)) if d.nombre
-    }
+        return []
+    return [d for d in cargar_banco(directorio_banco(current_app)) if d.nombre]
 
 
 def _nivel(tags):
@@ -93,6 +91,50 @@ def _nivel(tags):
     except ImportError:
         return None
     return NOMBRES_NIVEL.get(nivel_desde_tags(tags))
+
+
+def _metadata(challenge, tags, banco, por_nombre):
+    """
+    Codigo, dimension CIA, habilidad y etiquetas agrupables de un desafio.
+
+    La fuente principal son las etiquetas del desafio en esta instancia
+    ("cia: Confidencialidad", "habilidad: Observación", "id: osint/qr"). Si no
+    tiene etiquetas de CIA o habilidad, se usan las del bloque pedagogy del banco,
+    buscando el desafio por su etiqueta id o, si no tiene, por el nombre.
+    """
+    try:
+        from CTFd.plugins.banco_desafios.banco import separar, separar_etiqueta
+        from CTFd.plugins.banco_desafios.importar import desafio_del_banco
+    except ImportError:
+        return {"codigo": None, "cia": [], "habilidad": [], "etiquetas": {}, "banco": None}
+
+    codigo, cia, habilidad, etiquetas = None, [], [], {}
+    for tag in tags:
+        clave, valor = separar_etiqueta(tag)
+        if not valor:
+            continue
+        if clave == "id":
+            codigo = codigo or valor
+        elif clave == "cia":
+            cia += [v for v in separar(valor) if v not in cia]
+        elif clave == "habilidad":
+            habilidad += [v for v in separar(valor) if v not in habilidad]
+        elif clave != "nivel":
+            etiquetas.setdefault(clave, [])
+            if valor not in etiquetas[clave]:
+                etiquetas[clave].append(valor)
+    del_banco = desafio_del_banco(challenge, tags, banco, por_nombre) if banco else None
+    if del_banco is not None:
+        codigo = codigo or del_banco.id
+        cia = cia or list(del_banco.dimensiones_cia)
+        habilidad = habilidad or list(del_banco.habilidades)
+    return {
+        "codigo": codigo,
+        "cia": cia,
+        "habilidad": habilidad,
+        "etiquetas": etiquetas,
+        "banco": del_banco,
+    }
 
 
 def datos_competencia():
@@ -193,6 +235,9 @@ def datos_competencia():
             p["resuelto"] = True
 
     banco = _banco()
+    por_nombre = {}
+    for d in banco:
+        por_nombre.setdefault(d.nombre, []).append(d)
     retos = Challenges.query.order_by(Challenges.id).all()
     ids = {c.id for c in retos}
     desafios = []
@@ -210,7 +255,7 @@ def datos_competencia():
             for a in activos
             if por_desafio[c.id].get(a) or all(a in resuelto_por[r] for r in requisitos)
         ]
-        del_banco = banco.get(c.name)
+        meta = _metadata(c, tags[c.id], banco, por_nombre)
         por_equipo = {}
         # Tambien entra quien solo desbloqueo pistas, con 0 intentos
         for a in set(por_desafio[c.id]) | set(pistas[c.id]):
@@ -227,9 +272,11 @@ def datos_competencia():
                 "categoria": c.category,
                 "nivel": _nivel(tags[c.id]),
                 "puntaje": c.value,
-                "origen": "banco" if del_banco else "otros",
-                "cia": list(del_banco.dimensiones_cia) if del_banco else [],
-                "habilidad": list(del_banco.habilidades) if del_banco else [],
+                "origen": "banco" if meta["banco"] or meta["codigo"] else "otros",
+                "codigo": meta["codigo"],
+                "cia": meta["cia"],
+                "habilidad": meta["habilidad"],
+                "etiquetas": meta["etiquetas"],
                 "requisitos": len(requisitos),
                 "acceso": [cuentas[a] for a in acceso],
                 "por_equipo": por_equipo,
