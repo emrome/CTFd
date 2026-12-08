@@ -214,3 +214,34 @@ def test_etiquetas_del_yml_mandan_sobre_pedagogy(tmpdir):
             "tema: huella digital",
         ]
     destroy_ctfd(app)
+
+
+def test_casi_correctas_y_primer_envio():
+    from CTFd.models import Flags
+    from CTFd.plugins.metricas.calculo import casi_correcta
+
+    assert casi_correcta("flag{sistop_2025.}", ["flag{SistOp_2025!}"])
+    assert casi_correcta("pensamiento_critico", ["flag{p3ns4m13nt0_cr1t1c0}"])
+    assert casi_correcta("flag{PRYCT-442}", ["flag{TAILGATING_PRYCT-442}"])
+    assert not casi_correcta("flag{China}", ["flag{Macao}"])
+    assert not casi_correcta("", ["flag{x}"])
+
+    app = create_ctfd(enable_plugins=True)
+    with app.app_context():
+        c = gen_challenge(app.db, name="Post-it")
+        app.db.session.add(Flags(challenge_id=c.id, type="static", content="flag{SistOp_2025!}"))
+        app.db.session.commit()
+        ana = gen_user(app.db, name="ana", email="ana@examplectf.com")
+        beto = gen_user(app.db, name="beto", email="beto@examplectf.com")
+        gen_fail(app.db, user_id=ana.id, challenge_id=c.id, provided="flag{sistop_2025.}")
+        gen_fail(app.db, user_id=ana.id, challenge_id=c.id, provided="flag{sistop_2025.}")
+        gen_fail(app.db, user_id=ana.id, challenge_id=c.id, provided="flag{otra}")
+        gen_solve(app.db, user_id=ana.id, challenge_id=c.id)
+        gen_solve(app.db, user_id=beto.id, challenge_id=c.id)
+        (d,) = datos_competencia()["desafios"]
+        assert d["flag_estatica"] is True
+        assert d["por_equipo"]["ana"]["casi"] == 2
+        assert d["por_equipo"]["ana"]["al_primero"] is False
+        assert d["por_equipo"]["beto"]["al_primero"] is True
+        assert d["frecuentes"] == [["flag{sistop_2025.}", 2]]
+    destroy_ctfd(app)

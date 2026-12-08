@@ -85,13 +85,17 @@ def test_metricas_por_desafio(tmpdir):
         assert d1["por_equipo"]["ana"] == {
             "intentos": 2,
             "incorrectos": 1,
+            "casi": 0,
             "resuelto": True,
+            "al_primero": False,
             "pistas": 1,
         }
         assert d1["por_equipo"]["beto"] == {
             "intentos": 1,
             "incorrectos": 1,
+            "casi": 0,
             "resuelto": False,
+            "al_primero": False,
             "pistas": 0,
         }
         assert "oculta" not in d1["por_equipo"]
@@ -100,7 +104,14 @@ def test_metricas_por_desafio(tmpdir):
         assert d2["origen"] == "otros" and d2["nivel"] is None
         assert d2["acceso"] == ["ana"] and d2["requisitos"] == 1
         assert d2["por_equipo"] == {
-            "ana": {"intentos": 1, "incorrectos": 1, "resuelto": False, "pistas": 0}
+            "ana": {
+                "intentos": 1,
+                "incorrectos": 1,
+                "casi": 0,
+                "resuelto": False,
+                "al_primero": False,
+                "pistas": 0,
+            }
         }
         assert [r["equipo"] for r in datos["resoluciones"]] == ["ana"]
     destroy_ctfd(app)
@@ -259,7 +270,9 @@ def test_casos_borde():
         assert r["por_equipo"]["pista"] == {
             "intentos": 0,
             "incorrectos": 0,
+            "casi": 0,
             "resuelto": False,
+            "al_primero": False,
             "pistas": 1,
         }
         # El requisito borrado se ignora: todos tienen acceso

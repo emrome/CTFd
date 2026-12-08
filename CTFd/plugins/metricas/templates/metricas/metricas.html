@@ -129,6 +129,8 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
       <tr><td>Incorrectos y pistas</td><td>Por desafío: envíos incorrectos y pistas desbloqueadas ÷ equipos que lo intentaron. En las vistas agrupadas, los totales.</td></tr>
       <tr><td>1.ª resolución (min)</td><td>Minutos desde el inicio de la jornada hasta la primera resolución.</td></tr>
       <tr><td>Dificultad observada</td><td id="def-obs"></td></tr>
+      <tr><td>Casi correctos</td><td>Envíos incorrectos que eran casi la flag: la misma con otro formato (mayúsculas, espacios, sin <code>flag{}</code>), con números en lugar de letras, parecida en un 70 % o más, o solo una parte. Muchos casi correctos indican un problema de la flag, de la imagen o de la consigna más que de comprensión. Solo se calcula con flags estáticas.</td></tr>
+      <tr><td>Al primer envío</td><td>Equipos que lo resolvieron en su primer envío ÷ equipos que lo resolvieron. Alto: lo resolvieron con seguridad. Bajo: hubo ensayo y error.</td></tr>
       <tr><td>Avance por nivel</td><td>Desafíos del nivel que resolvió el equipo ÷ desafíos del nivel.</td></tr>
       <tr><td>CIA y habilidad</td><td>Los mismos indicadores agrupados por las etiquetas <code>cia:</code> y <code>habilidad:</code> del desafío. Si no las tiene y está en el banco, se usan las del banco. Un desafío con dos valores cuenta en los dos.</td></tr>
       <tr><td>Por etiqueta</td><td>Los mismos indicadores agrupados por cualquier etiqueta <code>clave: valor</code>. Así, una etiqueta que se carga en una instancia nueva (por ejemplo <code>origen: repositorio base</code>) ya sirve para comparar.</td></tr>
@@ -169,19 +171,21 @@ function desafiosFiltrados() {
 }
 
 function metricas(c, T) {
-  let intentaron = 0, resolvieron = 0, intentos = 0, incorrectos = 0, pistas = 0;
+  let intentaron = 0, resolvieron = 0, intentos = 0, incorrectos = 0, pistas = 0, casi = 0, alPrimero = 0;
   const TS = new Set(T);
   for (const e of T) {
     const p = c.por_equipo[e]; if (!p) continue;
     if (p.intentos > 0) intentaron++;
     intentos += p.intentos; incorrectos += p.incorrectos; pistas += p.pistas; if (p.resuelto) resolvieron++;
+    casi += p.casi || 0; if (p.al_primero) alPrimero++;
   }
   const acceso = c.acceso.filter(e => TS.has(e)).length;
   const segs = (RES_POR_DESAFIO.get(c.id) || []).filter(r => TS.has(r.equipo)).map(r => r.seg);
   const tasaAcc = acceso ? resolvieron / acceso : null;
   const evaluable = !st.eq && acceso >= st.uMin;
   const estado = acceso === 0 ? "Sin acceso" : intentaron === 0 ? "Sin intentos" : resolvieron === 0 ? "Sin éxito" : "Resuelto";
-  return { acceso, intentaron, resolvieron, intentos, incorrectos, pistas, estado, evaluable,
+  return { acceso, intentaron, resolvieron, intentos, incorrectos, pistas, estado, evaluable, casi, alPrimero,
+    casiPct: c.flag_estatica && incorrectos ? casi / incorrectos : null, primeroPct: resolvieron ? alPrimero / resolvieron : null,
     primera: segs.length ? minuto(Math.min(...segs)) : null, tasa: resolvieron / T.length, tasaAcc,
     incPorEq: intentaron ? incorrectos / intentaron : null, pistasPorEq: intentaron ? pistas / intentaron : null,
     obs: evaluable ? observado(tasaAcc) : null };
@@ -198,11 +202,13 @@ function revisar(c, m) {
   if (m.tasaAcc * 100 < st.uTasa) r.push(`lo resolvieron ${m.resolvieron} de ${m.acceso} equipos con acceso (${pct(m.tasaAcc)})`);
   if (m.incPorEq > st.uInc) r.push(`${f1(m.incPorEq)} intentos incorrectos por equipo`);
   if (c.nivel && c.nivel !== "Introductorio" && ORD[m.obs] > ORD[c.nivel]) r.push(`se comportó como ${m.obs}`);
+  if (m.incorrectos >= 15 && m.casiPct >= 0.4) r.push(`${pct(m.casiPct)} de los incorrectos fueron casi la flag: revisar el formato de la flag, la legibilidad o la consigna` +
+    (c.frecuentes.length ? ` (lo más enviado: ${c.frecuentes.map(f => `«${esc(f[0])}» ×${f[1]}`).join(", ")})` : ""));
   return r;
 }
 
 const COLS = {};
-const PCT = new Set(["tasa", "tasaAcc", "avF", "avM", "avA"]);
+const PCT = new Set(["tasa", "tasaAcc", "avF", "avM", "avA", "casiPct", "primeroPct"]);
 
 function filasDesafio() {
   const T = equipos();
@@ -281,11 +287,13 @@ const AYUDA = {
   acceso: "Equipos que resolvieron todos los requisitos previos, o que lo intentaron", tasaAcc: "Resolvieron ÷ equipos con acceso",
   tasa: "Resolvieron ÷ equipos que jugaron", incPorEq: "Envíos incorrectos ÷ equipos que lo intentaron",
   pistasPorEq: "Pistas desbloqueadas ÷ equipos que lo intentaron", primera: "Minutos desde el inicio",
-  obs: "Dificultad observada, según la tasa con acceso"
+  obs: "Dificultad observada, según la tasa con acceso",
+  casiPct: "Parte de los envíos incorrectos que eran casi la flag (formato, mayúsculas, un carácter, una parte). Solo con flags estáticas",
+  primeroPct: "Equipos que lo resolvieron en el primer envío ÷ equipos que lo resolvieron"
 };
 COLS.desafio = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["acceso", "Con acceso", 1],
   ["resolvieron", "Resolvieron", 1], ["tasaAcc", "Tasa con acceso", 1], ["tasa", "Tasa sobre todos", 1],
-  ["incPorEq", "Incorrectos", 1], ["pistasPorEq", "Pistas", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
+  ["incPorEq", "Incorrectos", 1], ["casiPct", "Casi correctos", 1], ["primeroPct", "Al primer envío", 1], ["pistasPorEq", "Pistas", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
 COLS.desafioEq = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["intentos", "Intentos", 1],
   ["incorrectos", "Incorrectos", 1], ["pistas", "Pistas", 1], ["primera", "Resuelto en (min)", 1], ["estado", "Estado", 0]];
 COLS.grupo = [["grupo", "", 0], ["n", "Desafíos", 1], ["tasaAcc", "Tasa media con acceso", 1], ["tasa", "Tasa media sobre todos", 1],
@@ -424,6 +432,8 @@ const COLS_CSV = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["n
   ["intentaron", "Equipos que lo intentaron", 1], ["resolvieron", "Equipos que lo resolvieron", 1], ["tasaAcc", "Tasa con acceso", 1],
   ["tasa", "Tasa sobre equipos que jugaron", 1], ["incPorEq", "Incorrectos por equipo", 1], ["pistasPorEq", "Pistas por equipo", 1],
   ["primera", "Minutos a la 1.ª resolución", 1], ["obs", "Dificultad observada", 0], ["estado", "Estado", 0],
+  ["incorrectos", "Envíos incorrectos", 1], ["casi", "Incorrectos casi correctos", 1], ["casiPct", "Parte casi correcta", 1],
+  ["alPrimero", "Equipos que acertaron al primer envío", 1],
   ["codigo", "Código en el banco", 0], ["cia", "Dimensión CIA", 0], ["habilidad", "Habilidad", 0], ["etiquetas", "Otras etiquetas", 0]];
 const celdaPC = v => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 function csvDe(cols, rows, titulo) {
