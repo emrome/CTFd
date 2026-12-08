@@ -97,7 +97,15 @@ def crear_desafio(desafio, ocultos=False):
     # metadata pedagogica quedan como etiquetas del desafio, para que las
     # metricas de esta instancia los agrupen aunque despues se cambie el nombre
     # o la instancia se use sin el banco.
-    for valor in etiquetas_faltantes([], desafio.tags + etiquetas_del_banco(desafio)):
+    # Si el challenge.yml ya trae etiquetas cia: o habilidad:, mandan esas y no
+    # se agregan las que salen del bloque pedagogy.
+    claves_yml = {separar_etiqueta(t)[0] for t in desafio.tags}
+    del_banco = [
+        e
+        for e in etiquetas_del_banco(desafio)
+        if separar_etiqueta(e)[0] == "id" or separar_etiqueta(e)[0] not in claves_yml
+    ]
+    for valor in etiquetas_faltantes([], desafio.tags + del_banco):
         db.session.add(Tags(challenge_id=challenge.id, value=valor[:LARGO_ETIQUETA]))
 
     for hint in datos.get("hints") or []:

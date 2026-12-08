@@ -194,3 +194,23 @@ def test_completar_requiere_admin_o_autor(tmpdir):
         assert r.status_code in (302, 403)
         assert etiquetas("El viaje de Sofi") == []
     destroy_ctfd(app)
+
+
+def test_etiquetas_del_yml_mandan_sobre_pedagogy(tmpdir):
+    yml = YML.replace("- 'categoría: osint'", "- 'habilidad: observación'\n- 'tema: huella digital'")
+    tmpdir.mkdir("osint").mkdir("viaje-sofi").join("challenge.yml").write_text(
+        yml, encoding="utf-8"
+    )
+    app = create_ctfd(enable_plugins=True)
+    app.config["BANCO_DESAFIOS_DIR"] = str(tmpdir)
+    with app.app_context():
+        client, nonce = cliente_admin(app)
+        client.post("/admin/banco", data={"desafio": ["osint/viaje-sofi"], "nonce": nonce})
+        assert etiquetas("El viaje de Sofi") == [
+            "cia: Confidencialidad",
+            "habilidad: observación",
+            "id: osint/viaje-sofi",
+            "nivel: fácil",
+            "tema: huella digital",
+        ]
+    destroy_ctfd(app)

@@ -391,7 +391,7 @@ function render() {
   else if (st.tab === "equipo") { cols = COLS.equipo; rows = filasEquipo(); html = tabla(cols, rows); }
   else if (st.tab === "etiqueta") {
     const claves = clavesEtiqueta();
-    if (st.clave == null || !claves.includes(st.clave)) st.clave = claves[0] || "";
+    if (st.clave == null || !claves.includes(st.clave)) st.clave = claves.includes("tema") ? "tema" : (claves[0] || "");
     titulo = st.clave ? st.clave[0].toUpperCase() + st.clave.slice(1) : "Etiqueta";
     cols = COLS.grupo; rows = claves.length ? filasGrupo("etiqueta") : [];
     const sel = claves.length ? `<div class="form-inline mb-3"><label class="small text-muted mr-2" for="f-clave">Agrupar por</label><select class="form-control custom-select custom-select-sm" id="f-clave">${claves.map(k => `<option value="${esc(k)}"${k === st.clave ? " selected" : ""}>${k ? esc(k) : "Etiquetas sin clave"}</option>`).join("")}</select></div>` : "";

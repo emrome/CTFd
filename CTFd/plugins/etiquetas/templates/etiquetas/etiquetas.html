@@ -1,0 +1,118 @@
+{% extends "admin/base.html" %}
+
+{% block stylesheets %}
+<style>
+.variantes { font-size: .8rem; }
+.tabla-etiquetas td { vertical-align: middle; }
+.desafios-lista { max-height: 22rem; overflow-y: auto; }
+.faltan { font-size: .75rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="jumbotron">
+  <div class="container">
+    <h1>Etiquetas</h1>
+    <p class="text-muted mb-0">Los desafíos con la misma etiqueta comparten estadísticas.</p>
+  </div>
+</div>
+
+<div class="container">
+  {% if mensaje == "estandar" %}<div class="alert alert-success">Se guardó la lista estándar.</div>{% endif %}
+  {% if mensaje == "asignada" %}<div class="alert alert-success">Se agregó la etiqueta a {{ request.args.get("n") }} desafío(s).</div>{% endif %}
+  {% if mensaje == "unificada" %}<div class="alert alert-success">Se unificaron {{ request.args.get("n") }} etiqueta(s).</div>{% endif %}
+  {% if mensaje == "quitada" %}<div class="alert alert-success">Se quitaron {{ request.args.get("n") }} etiqueta(s).</div>{% endif %}
+
+  <div class="alert alert-secondary">
+    <p class="mb-1"><b>Cómo funciona.</b> Cada etiqueta tiene el formato <code>clave: valor</code>, por ejemplo <code>tema: contraseñas</code> o <code>habilidad: observación</code>. En <a href="{{ url_for('metricas.vista') }}">Métricas</a>, todos los desafíos que tienen la misma etiqueta se agrupan y se suman, sin importar de dónde vengan (banco, script de carga o creados a mano).</p>
+    <p class="mb-0">Las mayúsculas, las tildes y los guiones no cambian la etiqueta: <code>Ingeniería-Social</code> e <code>ingenieria social</code> cuentan como la misma. Igual conviene unificarlas acá para que se vean iguales. Al editar un desafío, el campo de etiquetas sugiere estas y avisa si estás escribiendo una variante de una que ya existe.</p>
+  </div>
+
+  {% if sin_etiquetas %}
+  <p class="text-warning">{{ sin_etiquetas }} desafío(s) no tienen ninguna etiqueta y no entran en las vistas agrupadas.</p>
+  {% endif %}
+
+  <h4 class="mt-4">Asignar una etiqueta a varios desafíos</h4>
+  <p class="text-muted small">Útil para los desafíos cargados con el script de Python (ctfcli): elegí la etiqueta y marcá los desafíos. Los que ya la tienen no se duplican.</p>
+  <form method="POST" action="{{ url_for('etiquetas.asignar') }}" class="border p-3 mb-4">
+    <input type="hidden" name="nonce" value="{{ Session.nonce }}">
+    <div class="form-row align-items-end mb-2">
+      <div class="col-md-8">
+        <label class="small mb-1" for="valor">Etiqueta</label>
+        <input class="form-control" id="valor" name="valor" list="sugeridas" maxlength="80" required placeholder="clave: valor, por ejemplo tema: contraseñas" autocomplete="off">
+        <datalist id="sugeridas">
+          {% for e in estandar %}<option value="{{ e }}">{% endfor %}
+          {% for g in usadas if not g.estandar %}<option value="{{ g.valor }}">{% endfor %}
+        </datalist>
+      </div>
+      <div class="col-md-4 mt-2 mt-md-0"><button type="submit" class="btn btn-primary btn-block">Agregar a los marcados</button></div>
+    </div>
+    <div class="form-row mb-2">
+      <div class="col-md-6"><input class="form-control form-control-sm" id="filtro-desafios" placeholder="Filtrar desafíos por nombre o categoría"></div>
+      <div class="col-md-6 small text-muted pt-1"><label class="mb-0"><input type="checkbox" id="solo-faltan"> Solo los que no tienen tema, nivel, CIA o habilidad</label></div>
+    </div>
+    <div class="desafios-lista border-top pt-2">
+      {% for d in desafios %}
+      <div class="form-check desafio-fila" data-texto="{{ (d.nombre ~ ' ' ~ d.categoria)|lower }}" data-faltan="{{ d.faltan|length }}">
+        <input class="form-check-input" type="checkbox" name="desafio" value="{{ d.id }}" id="d{{ d.id }}">
+        <label class="form-check-label" for="d{{ d.id }}">{{ d.nombre }} <span class="text-muted small">· {{ d.categoria }}</span>
+          {% if d.faltan %}<span class="faltan text-warning">falta {{ d.faltan|join(", ") }}</span>{% endif %}</label>
+      </div>
+      {% endfor %}
+    </div>
+  </form>
+
+  <h4 class="mt-4">Etiquetas en uso</h4>
+  <p class="text-muted small">Si una etiqueta se escribió de varias formas, aparecen sus variantes: <b>Unificar</b> las deja todas como la primera columna. <b>Quitar</b> la borra de todos los desafíos (por ejemplo, etiquetas que no agrupan nada como <code>formativo</code>).</p>
+  <div class="table-responsive">
+  <table class="table table-striped tabla-etiquetas">
+    <thead><tr><th>Etiqueta</th><th class="text-right">Desafíos</th><th>Variantes</th><th></th></tr></thead>
+    <tbody>
+    {% for g in usadas %}
+      <tr>
+        <td>{{ g.valor }} {% if g.estandar %}<span class="badge badge-success">estándar</span>{% elif g.clave == "" %}<span class="badge badge-secondary">sin clave</span>{% endif %}
+          <details class="small text-muted"><summary>ver desafíos</summary>{{ g.desafios|join(", ") }}</details></td>
+        <td class="text-right">{{ g.n }}</td>
+        <td class="variantes">{% if g.variantes|length > 1 or g.variantes[0] != g.valor %}{{ g.variantes|join(" · ") }}{% endif %}</td>
+        <td class="text-nowrap">
+          {% if g.variantes|length > 1 or g.variantes[0] != g.valor %}
+          <form method="POST" action="{{ url_for('etiquetas.unificar') }}" class="d-inline">
+            <input type="hidden" name="nonce" value="{{ Session.nonce }}"><input type="hidden" name="grupo" value="{{ g.grupo }}"><input type="hidden" name="valor" value="{{ g.valor }}">
+            <button class="btn btn-outline-primary btn-sm">Unificar</button>
+          </form>
+          {% endif %}
+          <form method="POST" action="{{ url_for('etiquetas.quitar') }}" class="d-inline quitar" data-confirmar="¿Quitar «{{ g.valor }}» de {{ g.n }} desafío(s)?">
+            <input type="hidden" name="nonce" value="{{ Session.nonce }}"><input type="hidden" name="grupo" value="{{ g.grupo }}">
+            <button class="btn btn-outline-danger btn-sm">Quitar</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="text-muted">Todavía no hay etiquetas.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <h4 class="mt-4">Lista estándar</h4>
+  <p class="text-muted small">Las etiquetas que se sugieren primero al editar un desafío. Una por línea. La lista inicial es la taxonomía de la tesis: nivel, tema, dimensión CIA, habilidad y origen.</p>
+  <form method="POST" action="{{ url_for('etiquetas.guardar_estandar') }}" class="mb-5">
+    <input type="hidden" name="nonce" value="{{ Session.nonce }}">
+    <textarea class="form-control" name="estandar" rows="12">{{ estandar|join("\n") }}</textarea>
+    <button type="submit" class="btn btn-primary btn-sm mt-2">Guardar lista estándar</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const filtro = document.getElementById("filtro-desafios"), solo = document.getElementById("solo-faltan");
+  const aplicar = () => { const q = filtro.value.trim().toLowerCase();
+    document.querySelectorAll(".desafio-fila").forEach(f => {
+      f.classList.toggle("d-none", (q && !f.dataset.texto.includes(q)) || (solo.checked && f.dataset.faltan === "0")); }); };
+  document.querySelectorAll("form.quitar").forEach(f => f.addEventListener("submit", e => { if (!window.confirm(f.dataset.confirmar)) e.preventDefault(); }));
+  filtro.addEventListener("input", aplicar); solo.addEventListener("change", aplicar);
+})();
+</script>
+{% endblock %}
