@@ -79,8 +79,8 @@ def test_metricas_por_desafio(tmpdir):
 
         d1, d2 = datos["desafios"]
         assert d1["origen"] == "banco" and d1["nivel"] == "Fácil"
-        assert d1["cia"] == ["Confidencialidad", "Integridad"]
-        assert d1["habilidad"] == ["Observación", "Búsqueda"]
+        assert d1["cia"] == ["confidencialidad", "integridad"]
+        assert d1["habilidad"] == ["observación", "Búsqueda"]
         assert sorted(d1["acceso"]) == ["ana", "beto"]
         assert d1["por_equipo"]["ana"] == {
             "intentos": 2,

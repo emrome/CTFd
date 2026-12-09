@@ -113,12 +113,12 @@ def test_metricas_usan_etiquetas_sin_banco(tmpdir):
 
         (d,) = datos_competencia()["desafios"]
         assert d["nivel"] == "Medio"
-        assert d["cia"] == ["Confidencialidad", "Integridad"]
+        assert d["cia"] == ["confidencialidad", "integridad"]
         assert d["habilidad"] == ["Búsqueda"]
         assert d["origen"] == "otros"
         assert d["codigo"] is None
-        # Las dos variantes de origen se guardan; la vista las agrupa como una
-        assert d["etiquetas"]["origen"] == ["repositorio base", "Repositorio-base"]
+        # Las dos variantes de origen se unen en la forma estandar
+        assert d["etiquetas"]["origen"] == ["repositorio base"]
         assert d["etiquetas"][""] == ["formativo"]
         assert "nivel" not in d["etiquetas"]
 
@@ -139,8 +139,8 @@ def test_etiqueta_id_enlaza_aunque_cambie_el_nombre(tmpdir):
         (d,) = [x for x in datos_competencia()["desafios"] if x["id"] == c.id]
         assert d["origen"] == "banco"
         assert d["codigo"] == "osint/viaje-sofi"
-        assert d["cia"] == ["Confidencialidad"]
-        assert d["habilidad"] == ["Observación", "Búsqueda"]
+        assert d["cia"] == ["confidencialidad"]
+        assert d["habilidad"] == ["observación", "Búsqueda"]
     destroy_ctfd(app)
 
 
@@ -244,4 +244,25 @@ def test_casi_correctas_y_primer_envio():
         assert d["por_equipo"]["ana"]["al_primero"] is False
         assert d["por_equipo"]["beto"]["al_primero"] is True
         assert d["frecuentes"] == [["flag{sistop_2025.}", 2]]
+    destroy_ctfd(app)
+
+
+def test_variantes_se_muestran_con_la_forma_estandar(tmpdir):
+    """Una etiqueta escrita sin tildes o con mayusculas se agrupa con la estandar."""
+    app = create_ctfd(enable_plugins=True)
+    app.config["BANCO_DESAFIOS_DIR"] = str(tmpdir.mkdir("vacio"))
+    with app.app_context():
+        a = gen_challenge(app.db, name="De la docente", category="Phishing")
+        for valor in (
+            "habilidad: Evaluacion de informacion",
+            "habilidad: evaluación de información",
+            "Tema: Phishing",
+            "cia: INTEGRIDAD",
+        ):
+            gen_tag(app.db, a.id, value=valor)
+
+        (d,) = datos_competencia()["desafios"]
+        assert d["habilidad"] == ["evaluación de información"]
+        assert d["cia"] == ["integridad"]
+        assert d["etiquetas"]["tema"] == ["phishing"]
     destroy_ctfd(app)

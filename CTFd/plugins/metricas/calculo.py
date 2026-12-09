@@ -140,7 +140,26 @@ def _nivel(tags):
     return NOMBRES_NIVEL.get(nivel_desde_tags(tags))
 
 
-def _metadata(challenge, tags, banco, por_nombre):
+def _canonicos():
+    """
+    Forma estandar de cada valor de etiqueta, segun la lista de la pagina
+    Etiquetas. Asi "habilidad: Evaluacion de informacion" y "habilidad:
+    evaluación de información" caen en el mismo grupo y se muestran igual.
+    """
+    try:
+        from CTFd.plugins.banco_desafios.banco import clave_grupo, separar_etiqueta
+        from CTFd.plugins.etiquetas import leer_estandar
+    except ImportError:
+        return {}
+    canon = {}
+    for etiqueta in leer_estandar():
+        clave, valor = separar_etiqueta(etiqueta)
+        if clave and valor:
+            canon[clave_grupo("{}: {}".format(clave, valor))] = valor
+    return canon
+
+
+def _metadata(challenge, tags, banco, por_nombre, canon=None):
     """
     Codigo, dimension CIA, habilidad y etiquetas agrupables de un desafio.
 
@@ -150,10 +169,19 @@ def _metadata(challenge, tags, banco, por_nombre):
     buscando el desafio por su etiqueta id o, si no tiene, por el nombre.
     """
     try:
-        from CTFd.plugins.banco_desafios.banco import separar, separar_etiqueta
+        from CTFd.plugins.banco_desafios.banco import (
+            clave_grupo,
+            separar,
+            separar_etiqueta,
+        )
         from CTFd.plugins.banco_desafios.importar import desafio_del_banco
     except ImportError:
         return {"codigo": None, "cia": [], "habilidad": [], "etiquetas": {}, "banco": None}
+
+    canon = canon or {}
+
+    def estandar(clave, valor):
+        return canon.get(clave_grupo("{}: {}".format(clave, valor)), valor)
 
     codigo, cia, habilidad, etiquetas = None, [], [], {}
     for tag in tags:
@@ -163,18 +191,23 @@ def _metadata(challenge, tags, banco, por_nombre):
         if clave == "id":
             codigo = codigo or valor
         elif clave == "cia":
-            cia += [v for v in separar(valor) if v not in cia]
+            cia += [estandar(clave, v) for v in separar(valor)]
         elif clave == "habilidad":
-            habilidad += [v for v in separar(valor) if v not in habilidad]
+            habilidad += [estandar(clave, v) for v in separar(valor)]
         elif clave != "nivel":
+            valor = estandar(clave, valor) if clave else valor
             etiquetas.setdefault(clave, [])
             if valor not in etiquetas[clave]:
                 etiquetas[clave].append(valor)
     del_banco = desafio_del_banco(challenge, tags, banco, por_nombre) if banco else None
     if del_banco is not None:
         codigo = codigo or del_banco.id
-        cia = cia or list(del_banco.dimensiones_cia)
-        habilidad = habilidad or list(del_banco.habilidades)
+        cia = cia or [estandar("cia", v) for v in del_banco.dimensiones_cia]
+        habilidad = habilidad or [
+            estandar("habilidad", v) for v in del_banco.habilidades
+        ]
+    cia = list(dict.fromkeys(cia))
+    habilidad = list(dict.fromkeys(habilidad))
     return {
         "codigo": codigo,
         "cia": cia,
@@ -299,6 +332,7 @@ def datos_competencia():
             p["al_primero"] = p["intentos"] == 1
 
     banco = _banco()
+    canon = _canonicos()
     por_nombre = {}
     for d in banco:
         por_nombre.setdefault(d.nombre, []).append(d)
@@ -319,7 +353,7 @@ def datos_competencia():
             for a in activos
             if por_desafio[c.id].get(a) or all(a in resuelto_por[r] for r in requisitos)
         ]
-        meta = _metadata(c, tags[c.id], banco, por_nombre)
+        meta = _metadata(c, tags[c.id], banco, por_nombre, canon)
         por_equipo = {}
         # Tambien entra quien solo desbloqueo pistas, con 0 intentos
         for a in set(por_desafio[c.id]) | set(pistas[c.id]):
