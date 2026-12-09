@@ -42,14 +42,15 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
   <p class="text-muted evento" id="evento"></p>
   {% if guardado %}<div class="alert alert-success">Se guardaron los umbrales.</div>{% endif %}
   {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  {% if completadas is not none %}<div class="alert alert-success">Se agregaron etiquetas del banco a {{ completadas }} desafío{{ "" if completadas == "1" else "s" }}.</div>{% endif %}
   <div id="sin-datos" class="alert alert-secondary d-none">Todavía no hay envíos de estudiantes en esta competencia. Las métricas aparecen cuando los equipos empiezan a jugar.</div>
   <div id="contenido">
 
   <div class="form-row">
     <div class="col-6 col-md mb-3"><label class="small text-muted mb-1" for="f-origen">Desafíos</label>
       <select class="form-control custom-select" id="f-origen">
-        <option value="banco">Solo del banco</option>
         <option value="">Todos</option>
+        <option value="banco">Solo del banco</option>
       </select>
     </div>
     <div class="col-6 col-md mb-3"><label class="small text-muted mb-1" for="f-cat">Categoría</label><select class="form-control custom-select" id="f-cat"></select></div>
@@ -66,6 +67,19 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
 
   <hr>
   <div id="revisar"></div>
+  <div id="metadatos" class="mt-3"></div>
+  {% if completables %}
+  <form class="border p-3 mb-3" method="POST" action="{{ url_for('metricas.completar') }}" id="completar">
+    <input type="hidden" name="nonce" value="{{ Session.nonce }}">
+    <div class="d-flex align-items-center justify-content-between flex-wrap">
+      <span class="small mr-2">El banco de desafíos tiene etiquetas que les faltan a <b>{{ completables|length }}</b> desafío{{ "" if completables|length == 1 else "s" }} de esta competencia (código, nivel, dimensión CIA o habilidad). Solo se agregan: no se borra ni se cambia ninguna etiqueta.</span>
+      <button type="submit" class="btn btn-outline-primary btn-sm mt-2 mt-md-0">Agregar etiquetas del banco</button>
+    </div>
+    <details class="small mt-2"><summary>Ver qué se agrega</summary><ul class="mb-0 mt-1">
+      {% for c in completables %}<li>{{ c.nombre }}: {{ c.etiquetas|join(", ") }}</li>{% endfor %}
+    </ul></details>
+  </form>
+  {% endif %}
 
   <ul class="nav nav-tabs mt-4" role="tablist" id="tabs">
     <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-desafio" aria-controls="panel" data-tab="desafio">Por desafío</a></li>
@@ -73,6 +87,7 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
     <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-categoria" aria-controls="panel" data-tab="categoria">Por categoría</a></li>
     <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-cia" aria-controls="panel" data-tab="cia">Por dimensión CIA</a></li>
     <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-habilidad" aria-controls="panel" data-tab="habilidad">Por habilidad</a></li>
+    <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-etiqueta" aria-controls="panel" data-tab="etiqueta">Por etiqueta</a></li>
     <li class="nav-item" role="presentation"><a class="nav-link" role="tab" id="tab-equipo" aria-controls="panel" data-tab="equipo">Por equipo</a></li>
   </ul>
 
@@ -114,8 +129,11 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
       <tr><td>Incorrectos y pistas</td><td>Por desafío: envíos incorrectos y pistas desbloqueadas ÷ equipos que lo intentaron. En las vistas agrupadas, los totales.</td></tr>
       <tr><td>1.ª resolución (min)</td><td>Minutos desde el inicio de la jornada hasta la primera resolución.</td></tr>
       <tr><td>Dificultad observada</td><td id="def-obs"></td></tr>
+      <tr><td>Casi correctos</td><td>Envíos incorrectos que eran casi la flag: la misma con otro formato (mayúsculas, espacios, sin <code>flag{}</code>), con números en lugar de letras, parecida en un 70 % o más, o solo una parte. Muchos casi correctos indican un problema de la flag, de la imagen o de la consigna más que de comprensión. Solo se calcula con flags estáticas.</td></tr>
+      <tr><td>Al primer envío</td><td>Equipos que lo resolvieron en su primer envío ÷ equipos que lo resolvieron. Alto: lo resolvieron con seguridad. Bajo: hubo ensayo y error.</td></tr>
       <tr><td>Avance por nivel</td><td>Desafíos del nivel que resolvió el equipo ÷ desafíos del nivel.</td></tr>
-      <tr><td>CIA y habilidad</td><td>Los mismos indicadores agrupados con los metadatos del banco. Un desafío con dos valores cuenta en los dos.</td></tr>
+      <tr><td>CIA y habilidad</td><td>Los mismos indicadores agrupados por las etiquetas <code>cia:</code> y <code>habilidad:</code> del desafío. Si no las tiene y está en el banco, se usan las del banco. Un desafío con dos valores cuenta en los dos.</td></tr>
+      <tr><td>Por etiqueta</td><td>Los mismos indicadores agrupados por cualquier etiqueta <code>clave: valor</code>. Así, una etiqueta que se carga en una instancia nueva (por ejemplo <code>origen: repositorio base</code>) ya sirve para comparar.</td></tr>
     </tbody>
   </table>
   <p class="text-muted small mb-5">Ninguno mide aprendizaje por sí solo: se leen junto con la encuesta y lo observado en el aula.</p>
@@ -126,11 +144,12 @@ svg.chart text.foco-lbl { fill: #212529; font-weight: 700; }
 <script id="metricas-datos" type="application/json">{{ datos|tojson }}</script>
 <script id="metricas-umbrales" type="application/json">{{ umbrales|tojson }}</script>
 <script>
+const URL_ROOT = {{ request.script_root|tojson }};
 {% raw %}
 const DATA = JSON.parse(document.getElementById("metricas-datos").textContent);
 const NIVELES = ["Introductorio", "Fácil", "Medio", "Avanzado"];
 const ORD = { "Introductorio": 0, "Fácil": 1, "Medio": 2, "Avanzado": 3 };
-const st = { origen: "banco", cat: "", nivel: "", cia: "", hab: "", eq: "", tab: "desafio",
+const st = { origen: "", clave: null, cat: "", nivel: "", cia: "", hab: "", eq: "", tab: "desafio",
   sort: { key: null, dir: 1 } };
 
 const pct = x => (x == null || isNaN(x)) ? "—" : Math.round(x * 100) + "\u00a0%";
@@ -152,19 +171,21 @@ function desafiosFiltrados() {
 }
 
 function metricas(c, T) {
-  let intentaron = 0, resolvieron = 0, intentos = 0, incorrectos = 0, pistas = 0;
+  let intentaron = 0, resolvieron = 0, intentos = 0, incorrectos = 0, pistas = 0, casi = 0, alPrimero = 0;
   const TS = new Set(T);
   for (const e of T) {
     const p = c.por_equipo[e]; if (!p) continue;
     if (p.intentos > 0) intentaron++;
     intentos += p.intentos; incorrectos += p.incorrectos; pistas += p.pistas; if (p.resuelto) resolvieron++;
+    casi += p.casi || 0; if (p.al_primero) alPrimero++;
   }
   const acceso = c.acceso.filter(e => TS.has(e)).length;
   const segs = (RES_POR_DESAFIO.get(c.id) || []).filter(r => TS.has(r.equipo)).map(r => r.seg);
   const tasaAcc = acceso ? resolvieron / acceso : null;
   const evaluable = !st.eq && acceso >= st.uMin;
   const estado = acceso === 0 ? "Sin acceso" : intentaron === 0 ? "Sin intentos" : resolvieron === 0 ? "Sin éxito" : "Resuelto";
-  return { acceso, intentaron, resolvieron, intentos, incorrectos, pistas, estado, evaluable,
+  return { acceso, intentaron, resolvieron, intentos, incorrectos, pistas, estado, evaluable, casi, alPrimero,
+    casiPct: c.flag_estatica && incorrectos ? casi / incorrectos : null, primeroPct: resolvieron ? alPrimero / resolvieron : null,
     primera: segs.length ? minuto(Math.min(...segs)) : null, tasa: resolvieron / T.length, tasaAcc,
     incPorEq: intentaron ? incorrectos / intentaron : null, pistasPorEq: intentaron ? pistas / intentaron : null,
     obs: evaluable ? observado(tasaAcc) : null };
@@ -181,29 +202,43 @@ function revisar(c, m) {
   if (m.tasaAcc * 100 < st.uTasa) r.push(`lo resolvieron ${m.resolvieron} de ${m.acceso} equipos con acceso (${pct(m.tasaAcc)})`);
   if (m.incPorEq > st.uInc) r.push(`${f1(m.incPorEq)} intentos incorrectos por equipo`);
   if (c.nivel && c.nivel !== "Introductorio" && ORD[m.obs] > ORD[c.nivel]) r.push(`se comportó como ${m.obs}`);
+  if (m.incorrectos >= 15 && m.casiPct >= 0.4) r.push(`${pct(m.casiPct)} de los incorrectos fueron casi la flag: revisar el formato de la flag, la legibilidad o la consigna` +
+    (c.frecuentes.length ? ` (lo más enviado: ${c.frecuentes.map(f => `«${esc(f[0])}» ×${f[1]}`).join(", ")})` : ""));
   return r;
 }
 
 const COLS = {};
-const PCT = new Set(["tasa", "tasaAcc", "avF", "avM", "avA"]);
+const PCT = new Set(["tasa", "tasaAcc", "avF", "avM", "avA", "casiPct", "primeroPct"]);
 
 function filasDesafio() {
   const T = equipos();
   return desafiosFiltrados().map(c => { const m = metricas(c, T);
-    return Object.assign({ c, nombre: c.nombre, categoria: c.categoria, nivel: c.nivel || "—" }, m, { rev: revisar(c, m) }); });
+    return Object.assign({ c, nombre: c.nombre, categoria: c.categoria, nivel: c.nivel || "—", codigo: c.codigo,
+      cia: c.cia.join(" / "), habilidad: c.habilidad.join(" / "),
+      etiquetas: Object.entries(c.etiquetas || {}).map(([k, vs]) => vs.map(v => k ? `${k}: ${v}` : v).join(" | ")).join(" | ") }, m, { rev: revisar(c, m) }); });
 }
 
+// Dos valores que solo cambian en tildes, mayúsculas, guiones o espacios son el mismo grupo
+const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s_\-]+/g, " ").trim();
+const valoresEtiqueta = (c, clave) => (c.etiquetas && c.etiquetas[clave]) || [];
+function clavesEtiqueta() {
+  const n = new Map();
+  for (const c of DATA.desafios) for (const k of Object.keys(c.etiquetas || {})) n.set(k, (n.get(k) || 0) + 1);
+  return [...n.entries()].sort((a, b) => (a[0] === "") - (b[0] === "") || b[1] - a[1] || a[0].localeCompare(b[0], "es")).map(e => e[0]);
+}
 function filasGrupo(clave) {
-  const T = equipos(), grupos = new Map();
+  const T = equipos(), grupos = new Map(), nombres = new Map();
   for (const c of desafiosFiltrados()) {
-    const ks = clave === "cia" ? c.cia : clave === "habilidad" ? c.habilidad : clave === "nivel" ? [c.nivel || "Sin nivel"] : [c.categoria];
-    for (const k of ks) { if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
+    const ks = clave === "cia" ? c.cia : clave === "habilidad" ? c.habilidad : clave === "nivel" ? [c.nivel || "Sin nivel"]
+      : clave === "etiqueta" ? valoresEtiqueta(c, st.clave) : [c.categoria];
+    for (const k0 of new Set(ks)) { const k = clave === "etiqueta" ? norm(k0) : k0; if (!nombres.has(k)) nombres.set(k, k0);
+      if (!grupos.has(k)) grupos.set(k, []); if (!grupos.get(k).includes(c)) grupos.get(k).push(c); }
   }
   const out = [];
   for (const [g, cs] of grupos) {
     // La tasa con acceso del grupo solo promedia desafíos con muestra suficiente, igual que la dificultad observada
     const ms = cs.map(c => metricas(c, T)), conMuestra = ms.filter(m => m.acceso > 0 && (st.eq || m.acceso >= st.uMin));
-    out.push({ grupo: g, n: cs.length, tasa: ms.reduce((a, m) => a + m.tasa, 0) / ms.length,
+    out.push({ grupo: nombres.get(g), n: cs.length, tasa: ms.reduce((a, m) => a + m.tasa, 0) / ms.length,
       tasaAcc: conMuestra.length ? conMuestra.reduce((a, m) => a + m.tasaAcc, 0) / conMuestra.length : null,
       inc: ms.reduce((a, m) => a + m.incorrectos, 0),
       pistas: ms.reduce((a, m) => a + m.pistas, 0), sinAcc: ms.filter(m => m.estado === "Sin acceso").length, sinInt: ms.filter(m => m.estado === "Sin intentos").length,
@@ -239,7 +274,6 @@ function ordenar(rows) {
 
 
 Object.assign(st, JSON.parse(document.getElementById("metricas-umbrales").textContent));
-if (!DATA.desafios.some(c => c.origen === "banco")) st.origen = "";
 const T_DESC = {
   desafio: "Un renglón por desafío. Hacé clic en un encabezado para ordenar.",
   nivel: "La tasa con acceso promedia solo los desafíos con muestra suficiente. Incorrectos y pistas son totales.",
@@ -247,16 +281,19 @@ const T_DESC = {
   cia: "Un desafío con dos dimensiones cuenta en las dos.",
   habilidad: "Un desafío con varias habilidades cuenta en cada una.",
   equipo: "Un renglón por equipo, sobre los desafíos filtrados. El avance es la parte de cada nivel que resolvió.",
+  etiqueta: "Agrupa por cualquier etiqueta con formato «clave: valor». Valores que solo cambian en tildes, mayúsculas o guiones se juntan.",
 };
 const AYUDA = {
   acceso: "Equipos que resolvieron todos los requisitos previos, o que lo intentaron", tasaAcc: "Resolvieron ÷ equipos con acceso",
   tasa: "Resolvieron ÷ equipos que jugaron", incPorEq: "Envíos incorrectos ÷ equipos que lo intentaron",
   pistasPorEq: "Pistas desbloqueadas ÷ equipos que lo intentaron", primera: "Minutos desde el inicio",
-  obs: "Dificultad observada, según la tasa con acceso"
+  obs: "Dificultad observada, según la tasa con acceso",
+  casiPct: "Parte de los envíos incorrectos que eran casi la flag (formato, mayúsculas, un carácter, una parte). Solo con flags estáticas",
+  primeroPct: "Equipos que lo resolvieron en el primer envío ÷ equipos que lo resolvieron"
 };
 COLS.desafio = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["acceso", "Con acceso", 1],
   ["resolvieron", "Resolvieron", 1], ["tasaAcc", "Tasa con acceso", 1], ["tasa", "Tasa sobre todos", 1],
-  ["incPorEq", "Incorrectos", 1], ["pistasPorEq", "Pistas", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
+  ["incPorEq", "Incorrectos", 1], ["casiPct", "Casi correctos", 1], ["primeroPct", "Al primer envío", 1], ["pistasPorEq", "Pistas", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
 COLS.desafioEq = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["intentos", "Intentos", 1],
   ["incorrectos", "Incorrectos", 1], ["pistas", "Pistas", 1], ["primera", "Resuelto en (min)", 1], ["estado", "Estado", 0]];
 COLS.grupo = [["grupo", "", 0], ["n", "Desafíos", 1], ["tasaAcc", "Tasa media con acceso", 1], ["tasa", "Tasa media sobre todos", 1],
@@ -321,6 +358,17 @@ function grafico() {
   <p class="text-muted text-center small mb-0">Una línea por equipo. En azul, <b>${esc(foco)}</b> (${plural(sf.n, "resuelto", "resueltos")})${st.eq ? "" : ", el que más resolvió"}. Para destacar otro, elegilo en el filtro Equipo.</p>`;
 }
 
+// Cuántos desafíos tienen cada metadato: lo que falta no entra en las vistas agrupadas
+function metadatos() {
+  const cs = desafiosFiltrados(); if (!cs.length) return "";
+  const falta = [["nivel", "nivel", c => c.nivel], ["dimensión CIA", "cia", c => c.cia.length], ["habilidad", "habilidad", c => c.habilidad.length]]
+    .map(([t, k, ok]) => ({ t, k, sin: cs.filter(c => !ok(c)) })).filter(f => f.sin.length);
+  if (!falta.length) return `<p class="small text-muted mb-0">Los ${cs.length} desafíos tienen nivel, dimensión CIA y habilidad: entran en todas las vistas.</p>`;
+  return `<details class="small"><summary><b>Metadatos incompletos:</b> ${falta.map(f => `${f.sin.length} sin ${f.t}`).join(", ")} (de ${cs.length}). Esos desafíos no entran en la vista agrupada correspondiente.</summary>
+    <ul class="mt-1 mb-1">${falta.map(f => `<li>Sin ${f.t}: ${f.sin.map(c => `<a href="${URL_ROOT}/admin/challenges/${c.id}">${esc(c.nombre)}</a>`).join(", ")}</li>`).join("")}</ul>
+    <span class="text-muted">Se completan con etiquetas en la edición de cada desafío: <code>nivel: fácil</code>, <code>cia: Confidencialidad</code>, <code>habilidad: Observación</code>.</span></details>`;
+}
+
 let ultimoCSV = "";
 function render() {
   const T = equipos(), filas = filasDesafio(), sinRes = filas.filter(r => r.estado !== "Resuelto");
@@ -349,15 +397,29 @@ function render() {
   if (!filas.length) html = `<div class="alert alert-secondary">Ningún desafío cumple los filtros.</div>`;
   else if (st.tab === "desafio") { cols = st.eq ? COLS.desafioEq : COLS.desafio; rows = filas; html = tabla(cols, rows) + (st.eq ? "" : matriz(filas)); }
   else if (st.tab === "equipo") { cols = COLS.equipo; rows = filasEquipo(); html = tabla(cols, rows); }
+  else if (st.tab === "etiqueta") {
+    const claves = clavesEtiqueta();
+    if (st.clave == null || !claves.includes(st.clave)) st.clave = claves.includes("tema") ? "tema" : (claves[0] || "");
+    titulo = st.clave ? st.clave[0].toUpperCase() + st.clave.slice(1) : "Etiqueta";
+    cols = COLS.grupo; rows = claves.length ? filasGrupo("etiqueta") : [];
+    const sel = claves.length ? `<div class="form-inline mb-3"><label class="small text-muted mr-2" for="f-clave">Agrupar por</label><select class="form-control custom-select custom-select-sm" id="f-clave">${claves.map(k => `<option value="${esc(k)}"${k === st.clave ? " selected" : ""}>${k ? esc(k) : "Etiquetas sin clave"}</option>`).join("")}</select></div>` : "";
+    const sinEt = desafiosFiltrados().filter(c => !valoresEtiqueta(c, st.clave).length).length;
+    html = sel + (rows.length ? tabla(cols, rows, titulo) + (sinEt ? `<p class="text-muted small">${plural(sinEt, "desafío no tiene", "desafíos no tienen")} esta etiqueta y no ${sinEt === 1 ? "entra" : "entran"} en la tabla.</p>` : "")
+      : `<div class="alert alert-secondary">Los desafíos elegidos no tienen etiquetas para agrupar. Agregá etiquetas con el formato <code>clave: valor</code> (por ejemplo <code>origen: repositorio base</code> o <code>tema: contraseñas</code>) en la edición del desafío y aparecen acá.</div>`); }
   else { titulo = { nivel: "Nivel", categoria: "Categoría", cia: "Dimensión CIA", habilidad: "Habilidad" }[st.tab];
     cols = COLS.grupo; rows = filasGrupo(st.tab);
-    html = rows.length ? tabla(cols, rows, titulo) : `<div class="alert alert-secondary">Los desafíos elegidos no tienen metadatos pedagógicos. Esta vista se llena con los desafíos del banco.</div>`; }
+    const sinMeta = (st.tab === "cia" || st.tab === "habilidad") ? desafiosFiltrados().filter(c => !c[st.tab].length).length : 0;
+    const etiqueta = st.tab === "cia" ? "cia: Confidencialidad" : "habilidad: Observación";
+    html = rows.length ? tabla(cols, rows, titulo) + (sinMeta ? `<p class="text-muted small">${plural(sinMeta, "desafío no tiene", "desafíos no tienen")} ${titulo.toLowerCase()} y no ${sinMeta === 1 ? "entra" : "entran"} en la tabla. Se le agrega con una etiqueta como <code>${etiqueta}</code>.</p>` : "")
+      : `<div class="alert alert-secondary">Los desafíos elegidos no tienen ${titulo.toLowerCase()}. Agregala con una etiqueta como <code>${etiqueta}</code> en la edición del desafío, o con el botón “Agregar etiquetas del banco” si el desafío está en el banco.</div>`; }
   ultimoCSV = cols && rows.length ? csvDe(st.tab === "desafio" && !st.eq ? COLS_CSV : cols, rows, titulo) : "";
   document.getElementById("panel").setAttribute("aria-labelledby", "tab-" + st.tab);
   document.getElementById("def-obs").textContent = `Tasa con acceso: desde ${st.uFacil}\u00a0% Fácil, desde ${st.uMedio}\u00a0% Medio, si no Avanzado. Solo con ${st.uMin} o más equipos con acceso.`;
   document.getElementById("b-csv").disabled = !ultimoCSV;
   document.getElementById("tab-desc").textContent = T_DESC[st.tab];
   document.getElementById("panel").innerHTML = html;
+  const fc = document.getElementById("f-clave"); if (fc) fc.addEventListener("change", e => { st.clave = e.target.value; st.sort = { key: null, dir: 1 }; render(); });
+  document.getElementById("metadatos").innerHTML = metadatos();
   document.querySelectorAll("#tabs .nav-link").forEach(a => { const on = a.dataset.tab === st.tab; a.classList.toggle("active", on); a.setAttribute("aria-selected", on); a.tabIndex = on ? 0 : -1; });
   document.querySelectorAll("#panel th[data-k]").forEach(th => {
     const go = () => { const k = th.dataset.k; st.sort = { key: k, dir: st.sort.key === k ? -st.sort.dir : (th.classList.contains("n") ? -1 : 1) }; render(); };
@@ -369,7 +431,10 @@ function render() {
 const COLS_CSV = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["acceso", "Equipos con acceso", 1],
   ["intentaron", "Equipos que lo intentaron", 1], ["resolvieron", "Equipos que lo resolvieron", 1], ["tasaAcc", "Tasa con acceso", 1],
   ["tasa", "Tasa sobre equipos que jugaron", 1], ["incPorEq", "Incorrectos por equipo", 1], ["pistasPorEq", "Pistas por equipo", 1],
-  ["primera", "Minutos a la 1.ª resolución", 1], ["obs", "Dificultad observada", 0], ["estado", "Estado", 0]];
+  ["primera", "Minutos a la 1.ª resolución", 1], ["obs", "Dificultad observada", 0], ["estado", "Estado", 0],
+  ["incorrectos", "Envíos incorrectos", 1], ["casi", "Incorrectos casi correctos", 1], ["casiPct", "Parte casi correcta", 1],
+  ["alPrimero", "Equipos que acertaron al primer envío", 1],
+  ["codigo", "Código en el banco", 0], ["cia", "Dimensión CIA", 0], ["habilidad", "Habilidad", 0], ["etiquetas", "Otras etiquetas", 0]];
 const celdaPC = v => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 function csvDe(cols, rows, titulo) {
   const val = (k, v) => v == null ? "" : typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 1000) / 1000).replace(".", ",") : v;
@@ -423,14 +488,14 @@ document.getElementById("b-umbrales").addEventListener("click", e => {
 document.getElementById("b-csv").addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob(["\ufeff" + ultimoCSV], { type: "text/csv;charset=utf-8" }));
   const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
-  const partes = ["metricas", st.tab, st.origen ? "banco" : "todos", st.eq && slug(st.eq)].filter(Boolean);
+  const partes = ["metricas", st.tab, st.tab === "etiqueta" && slug(st.clave || "sin-clave"), st.origen ? "banco" : "todos", st.eq && slug(st.eq)].filter(Boolean);
   const a = document.createElement("a"); a.href = url; a.download = partes.join("-") + ".csv";
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   document.getElementById("b-csv").blur();
 });
 document.getElementById("f-origen").value = st.origen;
 // Después de guardar, que recargar no repita el aviso
-if (location.search.includes("guardado=1")) history.replaceState(null, "", location.pathname);
+if (location.search.includes("guardado=1") || location.search.includes("completadas=")) history.replaceState(null, "", location.pathname);
 // Si el guardado falló, el formulario queda abierto con lo que se escribió
 if (!document.getElementById("umbrales").classList.contains("d-none")) { document.getElementById("b-umbrales").setAttribute("aria-expanded", true); document.getElementById("b-umbrales").classList.add("active"); }
 if (!DATA.evento.equipos.length) { document.getElementById("sin-datos").classList.remove("d-none"); document.getElementById("contenido").classList.add("d-none"); }

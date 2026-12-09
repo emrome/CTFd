@@ -7,6 +7,13 @@ from flask_babel import gettext as _
 from werkzeug.datastructures import FileStorage
 
 from CTFd.models import Challenges, Flags, Hints, Tags, db
+from CTFd.plugins.banco_desafios.banco import (
+    LARGO_ETIQUETA,
+    etiquetas_del_banco,
+    etiquetas_faltantes,
+    nivel_desde_tags,
+    separar_etiqueta,
+)
 from CTFd.plugins.dynamic_challenges import DynamicChallenge
 from CTFd.utils.uploads import upload_file
 
@@ -86,8 +93,20 @@ def crear_desafio(desafio, ocultos=False):
     if flags:
         db.session.execute(Flags.__table__.insert(), flags)
 
-    for valor in desafio.tags:
-        db.session.add(Tags(challenge_id=challenge.id, value=valor[:80]))
+    # Ademas de las etiquetas del challenge.yml, el codigo del banco y la
+    # metadata pedagogica quedan como etiquetas del desafio, para que las
+    # metricas de esta instancia los agrupen aunque despues se cambie el nombre
+    # o la instancia se use sin el banco.
+    # Si el challenge.yml ya trae etiquetas cia: o habilidad:, mandan esas y no
+    # se agregan las que salen del bloque pedagogy.
+    claves_yml = {separar_etiqueta(t)[0] for t in desafio.tags}
+    del_banco = [
+        e
+        for e in etiquetas_del_banco(desafio)
+        if separar_etiqueta(e)[0] == "id" or separar_etiqueta(e)[0] not in claves_yml
+    ]
+    for valor in etiquetas_faltantes([], desafio.tags + del_banco):
+        db.session.add(Tags(challenge_id=challenge.id, value=valor[:LARGO_ETIQUETA]))
 
     for hint in datos.get("hints") or []:
         if isinstance(hint, dict):
@@ -243,3 +262,80 @@ def importar(seleccionados, banco, incluir_requisitos=True, ocultos=False):
     db.session.commit()
 
     return resultado
+
+NIVEL_ETIQUETA = {
+    "introductorio": "introductorio",
+    "facil": "fácil",
+    "medio": "medio",
+    "avanzado": "avanzado",
+}
+
+
+def desafio_del_banco(challenge, etiquetas, banco, por_nombre=None):
+    """
+    El desafio del banco que corresponde a un desafio de la instancia: primero
+    por la etiqueta "id: ..." y, si no tiene, por el nombre (solo si en el banco
+    hay uno con ese nombre).
+    """
+    por_id = {d.id: d for d in banco}
+    for etiqueta in etiquetas:
+        clave, valor = separar_etiqueta(etiqueta)
+        if clave == "id" and valor in por_id:
+            return por_id[valor]
+    if por_nombre is None:
+        por_nombre = {}
+        for d in banco:
+            por_nombre.setdefault(d.nombre, []).append(d)
+    candidatos = por_nombre.get(challenge.name) or []
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
+def etiquetas_para_completar(banco):
+    """
+    Para cada desafio de la instancia que esta en el banco, las etiquetas del
+    banco que le faltan (codigo, nivel, dimension CIA y habilidad). Devuelve una
+    lista de (challenge, desafio_del_banco, etiquetas_que_faltan).
+    """
+    por_nombre = {}
+    for d in banco:
+        por_nombre.setdefault(d.nombre, []).append(d)
+    actuales = {}
+    for t in Tags.query.with_entities(Tags.challenge_id, Tags.value):
+        actuales.setdefault(t.challenge_id, []).append(t.value)
+    pendientes = []
+    for challenge in Challenges.query.order_by(Challenges.id).all():
+        etiquetas = actuales.get(challenge.id, [])
+        desafio = desafio_del_banco(challenge, etiquetas, banco, por_nombre)
+        if desafio is None:
+            continue
+        nuevas = etiquetas_del_banco(desafio)
+        # El nivel solo se agrega si el desafio no tiene ninguno
+        if nivel_desde_tags(etiquetas) is None and desafio.nivel:
+            nuevas.append("nivel: " + NIVEL_ETIQUETA[desafio.nivel])
+        # La dimension y la habilidad se toman del banco solo si el desafio no
+        # tiene ninguna propia, para no mezclar con lo que se edito a mano.
+        claves = {separar_etiqueta(e)[0] for e in etiquetas}
+        nuevas = [
+            e
+            for e in nuevas
+            if separar_etiqueta(e)[0] not in claves or separar_etiqueta(e)[0] == "nivel"
+        ]
+        faltan = etiquetas_faltantes(etiquetas, nuevas)
+        if faltan:
+            pendientes.append((challenge, desafio, faltan))
+    return pendientes
+
+
+def completar_etiquetas(banco):
+    """
+    Agrega a los desafios de la instancia las etiquetas del banco que les
+    faltan. Solo agrega: no borra ni cambia etiquetas. Devuelve los nombres de
+    los desafios que cambiaron.
+    """
+    cambiados = []
+    for challenge, _desafio, faltan in etiquetas_para_completar(banco):
+        for valor in faltan:
+            db.session.add(Tags(challenge_id=challenge.id, value=valor[:LARGO_ETIQUETA]))
+        cambiados.append(challenge.name)
+    db.session.commit()
+    return cambiados

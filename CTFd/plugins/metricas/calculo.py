@@ -6,10 +6,23 @@ Devuelve un diccionario listo para la vista, que hace el resto del calculo
 (filtros, tasas, dificultad observada) en el navegador.
 """
 import datetime
+import difflib
 import json
-from collections import defaultdict
+import re
+import unicodedata
+from collections import Counter, defaultdict
 
-from CTFd.models import Challenges, Hints, Submissions, Tags, Teams, Unlocks, Users, db
+from CTFd.models import (
+    Challenges,
+    Flags,
+    Hints,
+    Submissions,
+    Tags,
+    Teams,
+    Unlocks,
+    Users,
+    db,
+)
 from CTFd.utils import get_config
 from CTFd.utils.modes import TEAMS_MODE
 
@@ -63,6 +76,40 @@ def validar_umbrales(form):
     return umbrales, None
 
 
+LEET = str.maketrans("3140@5", "eiaoas")
+
+
+def _nucleo(texto):
+    """La respuesta sin flag{...}, tildes, mayusculas, espacios, guiones ni guiones bajos."""
+    texto = re.sub(r"^\s*flag\s*\{|\}\s*$", "", str(texto or "").strip(), flags=re.I)
+    texto = unicodedata.normalize("NFKD", texto)
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[\s_\-{}]+", "", texto.lower())
+
+
+def casi_correcta(respuesta, flags_estaticas):
+    """
+    True si un envio incorrecto es casi la flag: la misma salvo formato
+    (mayusculas, espacios, guiones, flag{}), la misma sin numeros en lugar de
+    letras, parecida en un 70 % o mas, o una parte de ella. Solo se puede saber
+    con flags estaticas; con regex devuelve False.
+    """
+    a = _nucleo(respuesta)
+    if not a:
+        return False
+    for flag in flags_estaticas:
+        b = _nucleo(flag)
+        if not b:
+            continue
+        if a == b or a.translate(LEET) == b.translate(LEET):
+            return True
+        if len(a) >= 4 and (a in b or b in a):
+            return True
+        if difflib.SequenceMatcher(None, a, b).ratio() >= 0.7:
+            return True
+    return False
+
+
 def _fecha_config(clave):
     valor = get_config(clave)
     try:
@@ -75,16 +122,14 @@ def _fecha_config(clave):
 
 
 def _banco():
-    """Desafios del banco por nombre, si el plugin del banco esta instalado."""
+    """Desafios del banco, si el plugin del banco esta instalado."""
     try:
         from flask import current_app
 
         from CTFd.plugins.banco_desafios.banco import cargar_banco, directorio_banco
     except ImportError:
-        return {}
-    return {
-        d.nombre: d for d in cargar_banco(directorio_banco(current_app)) if d.nombre
-    }
+        return []
+    return [d for d in cargar_banco(directorio_banco(current_app)) if d.nombre]
 
 
 def _nivel(tags):
@@ -93,6 +138,83 @@ def _nivel(tags):
     except ImportError:
         return None
     return NOMBRES_NIVEL.get(nivel_desde_tags(tags))
+
+
+def _canonicos():
+    """
+    Forma estandar de cada valor de etiqueta, segun la lista de la pagina
+    Etiquetas. Asi "habilidad: Evaluacion de informacion" y "habilidad:
+    evaluación de información" caen en el mismo grupo y se muestran igual.
+    """
+    try:
+        from CTFd.plugins.banco_desafios.banco import clave_grupo, separar_etiqueta
+        from CTFd.plugins.etiquetas import leer_estandar
+    except ImportError:
+        return {}
+    canon = {}
+    for etiqueta in leer_estandar():
+        clave, valor = separar_etiqueta(etiqueta)
+        if clave and valor:
+            canon[clave_grupo("{}: {}".format(clave, valor))] = valor
+    return canon
+
+
+def _metadata(challenge, tags, banco, por_nombre, canon=None):
+    """
+    Codigo, dimension CIA, habilidad y etiquetas agrupables de un desafio.
+
+    La fuente principal son las etiquetas del desafio en esta instancia
+    ("cia: Confidencialidad", "habilidad: Observación", "id: osint/qr"). Si no
+    tiene etiquetas de CIA o habilidad, se usan las del bloque pedagogy del banco,
+    buscando el desafio por su etiqueta id o, si no tiene, por el nombre.
+    """
+    try:
+        from CTFd.plugins.banco_desafios.banco import (
+            clave_grupo,
+            separar,
+            separar_etiqueta,
+        )
+        from CTFd.plugins.banco_desafios.importar import desafio_del_banco
+    except ImportError:
+        return {"codigo": None, "cia": [], "habilidad": [], "etiquetas": {}, "banco": None}
+
+    canon = canon or {}
+
+    def estandar(clave, valor):
+        return canon.get(clave_grupo("{}: {}".format(clave, valor)), valor)
+
+    codigo, cia, habilidad, etiquetas = None, [], [], {}
+    for tag in tags:
+        clave, valor = separar_etiqueta(tag)
+        if not valor:
+            continue
+        if clave == "id":
+            codigo = codigo or valor
+        elif clave == "cia":
+            cia += [estandar(clave, v) for v in separar(valor)]
+        elif clave == "habilidad":
+            habilidad += [estandar(clave, v) for v in separar(valor)]
+        elif clave != "nivel":
+            valor = estandar(clave, valor) if clave else valor
+            etiquetas.setdefault(clave, [])
+            if valor not in etiquetas[clave]:
+                etiquetas[clave].append(valor)
+    del_banco = desafio_del_banco(challenge, tags, banco, por_nombre) if banco else None
+    if del_banco is not None:
+        codigo = codigo or del_banco.id
+        cia = cia or [estandar("cia", v) for v in del_banco.dimensiones_cia]
+        habilidad = habilidad or [
+            estandar("habilidad", v) for v in del_banco.habilidades
+        ]
+    cia = list(dict.fromkeys(cia))
+    habilidad = list(dict.fromkeys(habilidad))
+    return {
+        "codigo": codigo,
+        "cia": cia,
+        "habilidad": habilidad,
+        "etiquetas": etiquetas,
+        "banco": del_banco,
+    }
 
 
 def datos_competencia():
@@ -134,6 +256,7 @@ def datos_competencia():
             Submissions.team_id,
             Submissions.type,
             Submissions.date,
+            Submissions.provided,
         )
         .filter(Submissions.type.in_(("correct", "incorrect")))
         .order_by(Submissions.date, Submissions.id)
@@ -179,20 +302,40 @@ def datos_competencia():
         ):
             pistas[pista_desafio[u.target]][cuenta(u)] += 1
 
+    flags_estaticas = defaultdict(list)
+    for f in Flags.query.with_entities(Flags.challenge_id, Flags.type, Flags.content):
+        if f.type == "static":
+            flags_estaticas[f.challenge_id].append(f.content)
+
     por_desafio = defaultdict(
         lambda: defaultdict(
-            lambda: {"intentos": 0, "incorrectos": 0, "resuelto": False}
+            lambda: {
+                "intentos": 0,
+                "incorrectos": 0,
+                "casi": 0,
+                "resuelto": False,
+                "al_primero": False,
+            }
         )
     )
+    incorrectas = defaultdict(Counter)
     for s in envios:
         p = por_desafio[s.challenge_id][cuenta(s)]
         p["intentos"] += 1
         if s.type == "incorrect":
             p["incorrectos"] += 1
+            if casi_correcta(s.provided, flags_estaticas[s.challenge_id]):
+                p["casi"] += 1
+            incorrectas[s.challenge_id][str(s.provided or "").strip()[:60]] += 1
         else:
             p["resuelto"] = True
+            p["al_primero"] = p["intentos"] == 1
 
     banco = _banco()
+    canon = _canonicos()
+    por_nombre = {}
+    for d in banco:
+        por_nombre.setdefault(d.nombre, []).append(d)
     retos = Challenges.query.order_by(Challenges.id).all()
     ids = {c.id for c in retos}
     desafios = []
@@ -210,14 +353,16 @@ def datos_competencia():
             for a in activos
             if por_desafio[c.id].get(a) or all(a in resuelto_por[r] for r in requisitos)
         ]
-        del_banco = banco.get(c.name)
+        meta = _metadata(c, tags[c.id], banco, por_nombre, canon)
         por_equipo = {}
         # Tambien entra quien solo desbloqueo pistas, con 0 intentos
         for a in set(por_desafio[c.id]) | set(pistas[c.id]):
             p = por_desafio[c.id].get(a) or {
                 "intentos": 0,
                 "incorrectos": 0,
+                "casi": 0,
                 "resuelto": False,
+                "al_primero": False,
             }
             por_equipo[cuentas[a]] = dict(p, pistas=pistas[c.id].get(a, 0))
         desafios.append(
@@ -227,11 +372,21 @@ def datos_competencia():
                 "categoria": c.category,
                 "nivel": _nivel(tags[c.id]),
                 "puntaje": c.value,
-                "origen": "banco" if del_banco else "otros",
-                "cia": list(del_banco.dimensiones_cia) if del_banco else [],
-                "habilidad": list(del_banco.habilidades) if del_banco else [],
+                "origen": "banco" if meta["banco"] or meta["codigo"] else "otros",
+                "codigo": meta["codigo"],
+                "cia": meta["cia"],
+                "habilidad": meta["habilidad"],
+                "etiquetas": meta["etiquetas"],
                 "requisitos": len(requisitos),
                 "acceso": [cuentas[a] for a in acceso],
+                # Con flags regex no se puede saber si una respuesta es casi correcta
+                "flag_estatica": bool(flags_estaticas[c.id]),
+                # Las respuestas incorrectas que se repitieron, sin el equipo
+                "frecuentes": [
+                    [texto, n]
+                    for texto, n in incorrectas[c.id].most_common(3)
+                    if n > 1
+                ],
                 "por_equipo": por_equipo,
             }
         )

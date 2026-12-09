@@ -88,6 +88,70 @@ def nivel_desde_tags(tags):
     return None
 
 
+# Etiquetas con clave ("clave: valor") que enlazan un desafio de la instancia con
+# la metadata pedagogica. Asi las metricas no dependen de que el banco este
+# instalado ni de que el nombre del desafio coincida: alcanza con la etiqueta.
+CLAVES_ETIQUETA = {
+    "id": "id",
+    "cia": "cia",
+    "dimension cia": "cia",
+    "dimension": "cia",
+    "habilidad": "habilidad",
+    "habilidades": "habilidad",
+    "nivel": "nivel",
+}
+# Largo maximo de una etiqueta en CTFd (columna tags.value)
+LARGO_ETIQUETA = 80
+
+
+def clave_grupo(texto):
+    """
+    Forma de comparar dos etiquetas o valores: sin tildes, sin mayusculas y con
+    guiones, guiones bajos y espacios repetidos como un solo espacio. Asi
+    "ingeniería-social" e "Ingenieria social" son el mismo grupo.
+    """
+    texto = re.sub(r"\s*:\s*", ":", normalizar(texto))
+    return re.sub(r"[\s_\-]+", " ", texto).strip()
+
+
+def separar_etiqueta(valor):
+    """
+    Devuelve (clave, valor) de una etiqueta. La clave se normaliza con
+    clave_grupo y se traduce con CLAVES_ETIQUETA si es una de las conocidas.
+    Una etiqueta sin ":" (o con algo que no parece una clave, como una URL)
+    devuelve clave "".
+    """
+    texto = str(valor or "").strip()
+    if ":" in texto:
+        clave, resto = texto.split(":", 1)
+        clave_n = clave_grupo(clave)
+        if clave_n and len(clave_n) <= 30 and "/" not in resto[:2]:
+            return CLAVES_ETIQUETA.get(clave_n, clave_n), resto.strip()
+    return "", texto
+
+
+def etiquetas_del_banco(desafio):
+    """
+    Etiquetas que el banco agrega a un desafio al importarlo: su codigo en el
+    banco (id) y la dimension CIA y la habilidad del bloque pedagogy.
+    """
+    etiquetas = ["id: " + desafio.id]
+    etiquetas += ["cia: " + v for v in desafio.dimensiones_cia]
+    etiquetas += ["habilidad: " + v for v in desafio.habilidades]
+    return [e[:LARGO_ETIQUETA] for e in etiquetas]
+
+
+def etiquetas_faltantes(actuales, nuevas):
+    """Las etiquetas de `nuevas` que no estan ya en `actuales` (sin tildes ni mayusculas)."""
+    vistas = {clave_grupo(e) for e in actuales}
+    faltan = []
+    for etiqueta in nuevas:
+        if clave_grupo(etiqueta) not in vistas:
+            vistas.add(clave_grupo(etiqueta))
+            faltan.append(etiqueta)
+    return faltan
+
+
 class Desafio(object):
     def __init__(self, ruta, datos, raiz, error_lectura=None):
         self.ruta = ruta

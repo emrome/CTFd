@@ -25,6 +25,24 @@ Los filtros permiten ver solo los desafíos del banco o todos, y elegir categor�
 | Dificultad observada            | Según la tasa con acceso: Fácil desde el 80 %, Medio desde el 50 %, si no Avanzado. Solo con al menos 3 equipos con acceso.                                                           |
 | Avance por nivel                | Desafíos del nivel que resolvió el equipo ÷ desafíos del nivel.                                                                                                                       |
 
-Solo cuentan los envíos y las pistas entre el inicio y el fin de la competencia. Los desafíos ocultos aparecen solo si alguien los jugó, y los requisitos que apuntan a desafíos borrados se ignoran, como hace CTFd. Los cortes son configurables desde el botón **Umbrales**. El nivel declarado sale de las etiquetas del desafío (por ejemplo `nivel: fácil`). La dimensión CIA y la habilidad salen del bloque `pedagogy` del desafío en el [banco de desafíos](../banco_desafios/README.md), así que esas vistas solo incluyen desafíos del banco.
+Solo cuentan los envíos y las pistas entre el inicio y el fin de la competencia. Los desafíos ocultos aparecen solo si alguien los jugó, y los requisitos que apuntan a desafíos borrados se ignoran, como hace CTFd. Los cortes son configurables desde el botón **Umbrales**. El nivel declarado sale de las etiquetas del desafío (por ejemplo `nivel: fácil`).
+
+## Enlace por etiquetas
+
+Las vistas agrupadas se arman con las etiquetas de cada desafío en la instancia, con el formato `clave: valor`:
+
+| Etiqueta | Para qué sirve |
+| --- | --- |
+| `nivel: fácil` | Nivel declarado (también acepta `Basico`, `Intermedio`, `Avanzado` sueltos). |
+| `cia: Confidencialidad` | Vista por dimensión CIA. Admite varios valores (`cia: Confidencialidad / Integridad`). |
+| `habilidad: Observación` | Vista por habilidad. |
+| `id: osint/viaje-sofi` | Código del desafío en el banco. Lo enlaza con el banco aunque se le cambie el nombre. |
+| cualquier otra, como `origen: repositorio base` | Vista **Por etiqueta**, que agrupa por la clave que se elija. |
+
+Los valores que solo cambian en tildes, mayúsculas, guiones o espacios se agrupan juntos (`ingeniería-social` e `Ingenieria social`).
+
+Al importar desde el banco, el plugin del banco agrega solo `id:`, `cia:` y `habilidad:` a partir del bloque `pedagogy`. En una instancia que ya tenía los desafíos (por ejemplo, restaurada de un backup), el botón **Agregar etiquetas del banco** de esta página completa las que faltan; solo agrega, no borra ni cambia etiquetas. Si un desafío no tiene etiquetas `cia:` o `habilidad:` y está en el banco, se usan las del banco. La página muestra qué desafíos no tienen nivel, CIA o habilidad, porque esos quedan afuera de la vista agrupada correspondiente.
+
+El tema `escuelas` solo muestra a los estudiantes la etiqueta de nivel, así que las demás no cambian lo que ven.
 
 Las métricas describen el desempeño en la plataforma, no el aprendizaje. Para hablar de aprendizaje conviene leerlas junto con otras fuentes, como una encuesta o la observación docente.
