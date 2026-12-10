@@ -9,7 +9,7 @@ from CTFd.api.v1.schemas import APIDetailedSuccessResponse, APIListSuccessRespon
 from CTFd.constants import RawEnum
 from CTFd.models import ChallengeTopics, Topics, db
 from CTFd.schemas.topics import ChallengeTopicSchema, TopicSchema
-from CTFd.utils.decorators import admins_only
+from CTFd.utils.decorators import admin_or_author
 from CTFd.utils.helpers.models import build_model_filters
 
 topics_namespace = Namespace("topics", description="Endpoint to retrieve Topics")
@@ -36,7 +36,7 @@ topics_namespace.schema_model(
 
 @topics_namespace.route("")
 class TopicList(Resource):
-    @admins_only
+    @admin_or_author
     @topics_namespace.doc(
         description="Endpoint to list Topic objects in bulk",
         responses={
@@ -72,7 +72,7 @@ class TopicList(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @topics_namespace.doc(
         description="Endpoint to create a Topic object",
         responses={
@@ -119,7 +119,7 @@ class TopicList(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @topics_namespace.doc(
         description="Endpoint to delete a specific Topic object of a specific type",
         responses={200: ("Success", "APISimpleSuccessResponse")},
@@ -147,7 +147,7 @@ class TopicList(Resource):
 
 @topics_namespace.route("/<topic_id>")
 class Topic(Resource):
-    @admins_only
+    @admin_or_author
     @topics_namespace.doc(
         description="Endpoint to get a specific Topic object",
         responses={
@@ -167,7 +167,7 @@ class Topic(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @topics_namespace.doc(
         description="Endpoint to delete a specific Topic object",
         responses={200: ("Success", "APISimpleSuccessResponse")},

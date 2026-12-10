@@ -9,7 +9,7 @@ from CTFd.api.v1.schemas import APIDetailedSuccessResponse, APIListSuccessRespon
 from CTFd.constants import RawEnum
 from CTFd.models import Tags, db
 from CTFd.schemas.tags import TagSchema
-from CTFd.utils.decorators import admins_only
+from CTFd.utils.decorators import admin_or_author
 from CTFd.utils.helpers.models import build_model_filters
 
 tags_namespace = Namespace("tags", description="Endpoint to retrieve Tags")
@@ -34,7 +34,7 @@ tags_namespace.schema_model("TagListSuccessResponse", TagListSuccessResponse.api
 
 @tags_namespace.route("")
 class TagList(Resource):
-    @admins_only
+    @admin_or_author
     @tags_namespace.doc(
         description="Endpoint to list Tag objects in bulk",
         responses={
@@ -73,7 +73,7 @@ class TagList(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @tags_namespace.doc(
         description="Endpoint to create a Tag object",
         responses={
@@ -92,6 +92,27 @@ class TagList(Resource):
         if response.errors:
             return {"success": False, "errors": response.errors}, 400
 
+        # An empty tag or one the challenge already has only adds noise to
+        # the tag statistics
+        tag = response.data
+        valor = (tag.value or "").strip()
+        if not valor:
+            db.session.rollback()
+            return {"success": False, "errors": {"value": ["Tag is empty"]}}, 400
+        with db.session.no_autoflush:
+            repetida = Tags.query.filter(
+                # The schema sets the challenge relationship, not the id
+                Tags.challenge_id == getattr(tag.challenge, "id", tag.challenge_id),
+                db.func.lower(Tags.value) == valor.lower(),
+            ).first()
+        if repetida:
+            db.session.rollback()
+            return (
+                {"success": False, "errors": {"value": ["The challenge already has this tag"]}},
+                400,
+            )
+        tag.value = valor
+
         db.session.add(response.data)
         db.session.commit()
 
@@ -104,7 +125,7 @@ class TagList(Resource):
 @tags_namespace.route("/<tag_id>")
 @tags_namespace.param("tag_id", "A Tag ID")
 class Tag(Resource):
-    @admins_only
+    @admin_or_author
     @tags_namespace.doc(
         description="Endpoint to get a specific Tag object",
         responses={
@@ -125,7 +146,7 @@ class Tag(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @tags_namespace.doc(
         description="Endpoint to edit a specific Tag object",
         responses={
@@ -152,7 +173,7 @@ class Tag(Resource):
 
         return {"success": True, "data": response.data}
 
-    @admins_only
+    @admin_or_author
     @tags_namespace.doc(
         description="Endpoint to delete a specific Tag object",
         responses={200: ("Success", "APISimpleSuccessResponse")},

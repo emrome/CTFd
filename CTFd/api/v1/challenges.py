@@ -127,7 +127,7 @@ class ChallengeList(Resource):
         # TODO: Convert this into a re-useable decorator
         # TODO: The require_team decorator doesnt work because of no admin passthru
         if get_current_user_attrs():
-            if is_admin():
+            if is_admin() or is_author():
                 pass
             else:
                 if config.is_teams_mode() and get_current_team_attrs() is None:
@@ -138,7 +138,7 @@ class ChallengeList(Resource):
         field = str(query_args.pop("field", None))
 
         # Admins get a shortcut to see all challenges despite pre-requisites
-        admin_view = is_admin() and request.args.get("view") == "admin"
+        admin_view = (is_admin() or is_author()) and request.args.get("view") == "admin"
 
         # Get a cached mapping of challenge_id to solve_count
         solve_counts = get_solve_counts_for_challenges(admin=admin_view)

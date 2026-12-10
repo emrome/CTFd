@@ -157,7 +157,7 @@ def test_api_hints_admin_access():
         register_user(app)
         client = login_as_user(app)
         r = client.get("/api/v1/hints")
-        assert r.status_code == 302
+        assert r.status_code == 403
         r = client.post("/api/v1/hints", json="")
         assert r.status_code == 403
     destroy_ctfd(app)

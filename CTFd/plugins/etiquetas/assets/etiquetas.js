@@ -61,7 +61,9 @@
       if (ev.key !== "Enter") return;
       const e = existente(input.value);
       if (e) { input.value = e; input.dispatchEvent(new Event("change")); }
-      aviso.textContent = "";
+      const ya = [...document.querySelectorAll("#tags #challenge-tags .challenge-tag > span")]
+        .some(s => norm(s.textContent) === norm(input.value));
+      aviso.textContent = ya ? "El desafío ya tiene esa etiqueta." : "";
     });
   }
 

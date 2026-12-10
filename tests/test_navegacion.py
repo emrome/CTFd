@@ -184,3 +184,27 @@ def test_menu_admin_de_plugins_en_un_renglon():
             "Banco de desafíos</a>"
         ) in panel
     destroy_ctfd(app)
+
+
+def test_autora_gestiona_etiquetas_y_no_se_le_pide_equipo():
+    """Una autora pone etiquetas y temas, ve la lista completa para elegir
+    requisitos, y Desafíos la lleva a su panel en vez de pedirle un equipo."""
+    app = create_ctfd(user_mode="teams")
+    with app.app_context():
+        c_id = gen_challenge(app.db).id
+        db.session.add(
+            Authors(name="autora", email="autora@examplectf.com", password="password")
+        )
+        db.session.commit()
+        client = login_as_user(app, name="autora")
+        r = client.post("/api/v1/tags", json={"challenge": c_id, "value": "tema: x"})
+        assert r.status_code == 200
+        r = client.post("/api/v1/topics", json={"challenge": c_id, "value": "y", "type": "challenge"})
+        assert r.status_code == 200
+        assert client.get("/api/v1/challenges?view=admin").status_code == 200
+        r = client.get("/challenges")
+        assert r.status_code == 302 and r.location.endswith("/admin/challenges")
+        assert "/team" not in html(client, "/acerca").split("dropdown-menu")[1].split("</ul>")[0]
+        # Los comentarios siguen siendo solo de administración
+        assert client.get("/api/v1/comments?challenge_id=1").status_code == 403
+    destroy_ctfd(app)
