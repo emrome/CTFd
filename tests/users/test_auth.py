@@ -182,8 +182,7 @@ def test_user_isnt_admin():
             "config",
         ]:
             r = client.get("/admin/{}".format(page))
-            assert r.location.startswith("http://localhost/login?next=")
-            assert r.status_code == 302
+            assert r.status_code == 403
     destroy_ctfd(app)
 
 

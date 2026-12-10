@@ -144,7 +144,7 @@ def test_vista_solo_admin_o_autor():
             assert r.status_code == 302
         register_user(app)
         client = login_as_user(app)
-        assert client.get("/admin/metricas").status_code == 302
+        assert client.get("/admin/metricas").status_code == 403
 
         client, _ = cliente_admin(app)
         r = client.get("/admin/metricas")

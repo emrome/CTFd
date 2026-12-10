@@ -98,7 +98,7 @@ def test_solo_admin_o_autor():
         client = login_as_user(app)
         with client.session_transaction() as sess:
             nonce = sess.get("nonce")
-        assert client.get("/admin/etiquetas").status_code == 302
+        assert client.get("/admin/etiquetas").status_code == 403
         client.post(
             "/admin/etiquetas/asignar",
             data={"valor": "tema: x", "desafio": [a_id], "nonce": nonce},

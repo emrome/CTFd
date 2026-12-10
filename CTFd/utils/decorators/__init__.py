@@ -144,7 +144,9 @@ def admins_only(f):
         if is_admin():
             return f(*args, **kwargs)
         else:
-            if request.content_type == "application/json":
+            if request.content_type == "application/json" or authed():
+                # Signed in without the role: say so instead of sending them
+                # to a login form they already got past.
                 abort(403)
             else:
                 return redirect(url_for("auth.login", next=request.full_path))
@@ -164,7 +166,9 @@ def admin_or_author(f):
         if is_admin() or is_author():
             return f(*args, **kwargs)
         else:
-            if request.content_type == "application/json":
+            if request.content_type == "application/json" or authed():
+                # Signed in without the role: say so instead of sending them
+                # to a login form they already got past.
                 abort(403)
             else:
                 return redirect(url_for("auth.login", next=request.full_path))

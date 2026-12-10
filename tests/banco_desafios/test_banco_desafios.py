@@ -131,7 +131,7 @@ def test_usuario_comun_no_accede(tmpdir):
         register_user(app)
         client = login_as_user(app)
         r = client.get("/admin/banco")
-        assert r.status_code == 302
+        assert r.status_code == 403
     destroy_ctfd(app)
 
 
@@ -570,5 +570,5 @@ def test_resumen_para_el_aviso_en_desafios(tmpdir):
 
         register_user(app)
         alumno = login_as_user(app)
-        assert alumno.get("/admin/banco/resumen").status_code == 302
+        assert alumno.get("/admin/banco/resumen").status_code == 403
     destroy_ctfd(app)
