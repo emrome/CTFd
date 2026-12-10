@@ -6063,3 +6063,7 @@ msgstr "Estándar: siempre da los mismos puntos"
 #: CTFd/themes/admin/templates/challenges/new.html
 msgid "Dynamic: points go down as more teams solve it"
 msgstr "Dinámico: da menos puntos a medida que más equipos lo resuelven"
+
+#: CTFd/themes/escuelas/templates/acerca.html
+msgid "Outreach area of LINTI"
+msgstr "Extensión del LINTI"

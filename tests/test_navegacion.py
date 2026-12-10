@@ -225,3 +225,47 @@ def test_autora_puede_leer_equipos_y_usuarios_por_la_api():
         assert r.status_code in (200, 404)
         assert "email" not in (r.get_json().get("data") or {})
     destroy_ctfd(app)
+
+
+def test_consigna_de_una_autora_no_ejecuta_codigo():
+    """Lo que escribe una autora se muestra a admins y estudiantes: la
+    consigna y las pistas se sanean, pero conservan los estilos."""
+    app = create_ctfd()
+    with app.app_context():
+        db.session.add(
+            Authors(name="autora", email="autora@examplectf.com", password="password")
+        )
+        db.session.commit()
+        autora = login_as_user(app, name="autora")
+        malo = '<h4 style="text-align:center">Hola</h4><img src=x onerror="alert(1)"><script>alert(2)</script>'
+        c = autora.post(
+            "/api/v1/challenges",
+            json={"name": "x", "category": "y", "description": malo, "value": 1, "state": "visible", "type": "standard"},
+        ).get_json()["data"]
+        autora.post("/api/v1/hints", json={"challenge": c["id"], "content": malo, "cost": 0})
+
+        admin = login_as_user(app, name="admin")
+        for html_pagina in (
+            admin.get("/admin/challenges/preview/{}".format(c["id"])).get_data(as_text=True),
+            admin.get("/api/v1/challenges/{}".format(c["id"])).get_json()["data"]["view"],
+        ):
+            assert "onerror" not in html_pagina and "alert(2)" not in html_pagina
+            assert 'style="text-align:center"' in html_pagina
+        pista = admin.get("/api/v1/hints/1").get_json()["data"]
+        assert "onerror" not in pista["html"] and "<script" not in pista["html"]
+    destroy_ctfd(app)
+
+
+def test_docente_sin_equipo_no_ve_la_inscripcion():
+    """/team le pedía a la docente que se sumara a un equipo."""
+    app = create_ctfd(user_mode="teams")
+    with app.app_context():
+        db.session.add(
+            Authors(name="autora", email="autora@examplectf.com", password="password")
+        )
+        db.session.commit()
+        r = login_as_user(app, name="autora").get("/team")
+        assert r.status_code == 302 and r.location.endswith("/admin/challenges")
+        register_user(app)
+        assert login_as_user(app).get("/team").status_code == 200
+    destroy_ctfd(app)

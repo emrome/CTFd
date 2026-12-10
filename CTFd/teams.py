@@ -206,6 +206,10 @@ def private():
 
     user = get_current_user()
     if not user.team_id:
+        # The enrollment page tells students to ask their teacher for a team;
+        # teachers do not play, so they go back to their panel
+        if user.type in ("admin", "author"):
+            return redirect(url_for("admin.challenges_listing"))
         return render_template("teams/team_enrollment.html")
 
     team_id = user.team_id

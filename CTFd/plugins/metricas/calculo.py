@@ -263,8 +263,9 @@ def datos_competencia():
         if s.user_id in estudiantes and cuenta(s) in cuentas
     ]
 
-    inicio = _fecha_config("start") or (envios[0].date if envios else None)
-    fin = _fecha_config("end") or (envios[-1].date if envios else None)
+    inicio_cfg, fin_cfg = _fecha_config("start"), _fecha_config("end")
+    inicio = inicio_cfg or (envios[0].date if envios else None)
+    fin = fin_cfg or (envios[-1].date if envios else None)
     # Solo cuenta lo que paso durante la competencia
     envios = [
         s
@@ -297,8 +298,10 @@ def datos_competencia():
             u.user_id in estudiantes
             and cuenta(u) in cuentas
             and u.target in pista_desafio
-            and (inicio is None or u.date is None or u.date >= inicio)
-            and (fin is None or u.date is None or u.date <= fin)
+            # Only the configured dates bound the hints: without them, a hint
+            # opened before the first or after the last submission still counts
+            and (inicio_cfg is None or u.date is None or u.date >= inicio_cfg)
+            and (fin_cfg is None or u.date is None or u.date <= fin_cfg)
         ):
             pistas[pista_desafio[u.target]][cuenta(u)] += 1
 
