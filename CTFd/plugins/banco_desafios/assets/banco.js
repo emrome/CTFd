@@ -32,7 +32,7 @@
           '<div class="col-md-4 mb-3"><div class="border rounded p-3 h-100">' +
           '<h5>2. Crear uno propio</h5>' +
           '<p class="small mb-2">Completás nombre, consigna y flag. Al ponerle etiquetas, la plataforma te sugiere las de la lista estándar.</p>' +
-          '<a class="btn btn-outline-primary btn-sm" href="' + raiz + '/admin/challenges/new">Crear desafío</a>' +
+          '<a class="btn btn-primary btn-sm" href="' + raiz + '/admin/challenges/new">Crear desafío</a>' +
           '</div></div>' +
           '<div class="col-md-4 mb-3"><div class="border rounded p-3 h-100">' +
           '<h5>3. Carga masiva con ctfcli</h5>' +
