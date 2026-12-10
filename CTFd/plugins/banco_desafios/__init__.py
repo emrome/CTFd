@@ -3,11 +3,15 @@ Banco de desafios: permite a administradores y autores elegir desafios de un
 repositorio (directorio con challenge.yml en formato ctfcli) e importarlos a la
 instancia sin usar la linea de comandos.
 """
-from flask import Blueprint, render_template, request
+from flask import Blueprint, jsonify, render_template, request
 from flask_babel import lazy_gettext as _l
 
 from CTFd.models import Challenges
-from CTFd.plugins import register_admin_plugin_menu_bar
+from CTFd.plugins import (
+    register_admin_plugin_menu_bar,
+    register_admin_plugin_script,
+    register_plugin_assets_directory,
+)
 from CTFd.plugins.banco_desafios.banco import (
     NIVELES,
     NOMBRE_NIVEL,
@@ -69,6 +73,25 @@ def importar_seleccionados():
     return _vista(resultado=resultado)
 
 
+@banco_desafios.route("/admin/banco/resumen", methods=["GET"])
+@admin_or_author
+def resumen():
+    """Cuantos desafios tiene el banco y cuantos faltan importar (para el aviso en Desafios)."""
+    from flask import current_app
+
+    banco = cargar_banco(directorio_banco(current_app))
+    existentes = {c.name for c in Challenges.query.with_entities(Challenges.name)}
+    return jsonify(
+        {
+            "disponibles": len(banco),
+            "sin_importar": sum(1 for d in banco if d.nombre not in existentes),
+            "en_instancia": len(existentes),
+        }
+    )
+
+
 def load(app):
     app.register_blueprint(banco_desafios)
+    register_plugin_assets_directory(app, base_path="/plugins/banco_desafios/assets/")
+    register_admin_plugin_script("/plugins/banco_desafios/assets/banco.js")
     register_admin_plugin_menu_bar(title=_l("Challenge Bank"), route="/admin/banco")

@@ -62,6 +62,15 @@ El listado marca cada desafío con:
 - **Avisos** (se puede importar): requisitos que no están ni en el banco ni en la
   instancia, y un bloque `pedagogy` mal formado o con claves desconocidas.
 
+## Aviso en la lista de desafíos
+
+La página **Desafíos** del panel muestra que el banco existe:
+
+- Si la competencia todavía no tiene desafíos, muestra las tres formas de cargarlos: el banco (con cuántos desafíos tiene), crear uno a mano o usar ctfcli.
+- Si ya hay desafíos y quedan desafíos del banco sin importar, muestra un aviso con la cantidad y un link al banco.
+
+Los datos salen de `/admin/banco/resumen`.
+
 ## Formato del banco
 
 El banco es un directorio con una carpeta por desafío. Cada carpeta contiene un
