@@ -6046,3 +6046,20 @@ msgstr "País no válido"
 msgid "Invalid Language"
 msgstr "Idioma no válido"
 
+
+#: CTFd/api/v1/unlocks.py
+msgid "Hint used"
+msgstr "Pista usada"
+
+#: CTFd/api/v1/unlocks.py
+#, python-format
+msgid "Hint for %(challenge)s"
+msgstr "Pista de «%(challenge)s»"
+
+#: CTFd/themes/admin/templates/challenges/new.html
+msgid "Standard: always the same points"
+msgstr "Estándar: siempre da los mismos puntos"
+
+#: CTFd/themes/admin/templates/challenges/new.html
+msgid "Dynamic: points go down as more teams solve it"
+msgstr "Dinámico: da menos puntos a medida que más equipos lo resuelven"

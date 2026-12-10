@@ -123,6 +123,10 @@ def get_team_attrs(team_id):
 def get_current_user_type(fallback=None):
     if authed():
         user = get_current_user_attrs()
+        # The API picks schema views by this value and the schemas only know
+        # "user" and "admin": an author sees what a user sees.
+        if user.type == "author":
+            return "user"
         return user.type
     else:
         return fallback

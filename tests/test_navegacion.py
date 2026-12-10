@@ -208,3 +208,20 @@ def test_autora_gestiona_etiquetas_y_no_se_le_pide_equipo():
         # Los comentarios siguen siendo solo de administración
         assert client.get("/api/v1/comments?challenge_id=1").status_code == 403
     destroy_ctfd(app)
+
+
+def test_autora_puede_leer_equipos_y_usuarios_por_la_api():
+    """La API elegía la vista del esquema por el tipo de cuenta y "author" no
+    existía: listar equipos o ver un usuario daba error 500."""
+    app = create_ctfd(user_mode="teams")
+    with app.app_context():
+        db.session.add(
+            Authors(name="autora", email="autora@examplectf.com", password="password")
+        )
+        db.session.commit()
+        client = login_as_user(app, name="autora")
+        assert client.get("/api/v1/teams").status_code == 200
+        r = client.get("/api/v1/users/1")
+        assert r.status_code in (200, 404)
+        assert "email" not in (r.get_json().get("data") or {})
+    destroy_ctfd(app)

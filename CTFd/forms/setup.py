@@ -97,6 +97,7 @@ class SetupForm(BaseForm):
         default="false",
     )
     team_size = IntegerField(
+        _l("Team Size"),
         widget=NumberInput(min=0),
         description=_l("Amount of users per team (Teams mode only) Optional."),
     )

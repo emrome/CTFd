@@ -155,6 +155,13 @@ class UnlockList(Resource):
             "value": (-target.cost),
             "category": target.category,
         }
+        if target.category == "hints" and getattr(target, "challenge", None):
+            # The hint's own name and description are English ("Hint 3",
+            # "Hint for ...") and the award shows on the public team page
+            award["name"] = _("Hint used")
+            award["description"] = _(
+                "Hint for %(challenge)s", challenge=target.challenge.name
+            )
 
         award = award_schema.load(award)
         db.session.add(award.data)
