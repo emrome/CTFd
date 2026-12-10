@@ -72,7 +72,7 @@
                   </a>
                 </li>
               {% endif %}
-              {% if Configs.user_mode == "teams" %}
+              {% if Configs.user_mode == "teams" and not (is_admin() or is_author()) %}
                 <li>
                   <a class="dropdown-item" href="{{ url_for('teams.private') }}"{% if endpoint == "teams.private" %} aria-current="page"{% endif %}>
                     <i class="fas fa-users" aria-hidden="true"></i> {{ _("My team") }}
@@ -102,7 +102,7 @@
                 {% if Configs.user_mode == "teams" %}
                   <li>
                     <a class="dropdown-item" href="{{ url_for('teams.listing') }}">
-                      <i class="fas fa-list" aria-hidden="true"></i> {{ _("All teams") }}
+                      <i class="fas fa-list" aria-hidden="true"></i> {% trans %}Teams{% endtrans %}
                     </a>
                   </li>
                 {% endif %}

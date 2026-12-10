@@ -21,8 +21,8 @@
     {%- set t = tag | lower | trim -%}
     {%- if t.startswith("nivel") -%}
       {%- set v = t[5:] | replace(":", "") | trim -%}
-      {%- if v in ("facil", "fácil", "basico", "básico") -%}{{ _("Basic") }}
-      {%- elif v in ("medio", "intermedio") -%}{{ _("Intermediate") }}
+      {%- if v in ("facil", "fácil", "basico", "básico") -%}{{ _("Easy") }}
+      {%- elif v in ("medio", "intermedio") -%}{{ _("Medium") }}
       {%- elif v == "avanzado" -%}{{ _("Advanced") }}
       {%- elif v == "introductorio" -%}{{ _("Introductory") }}
       {%- else -%}{{ v | capitalize }}

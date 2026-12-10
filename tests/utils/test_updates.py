@@ -102,3 +102,15 @@ def test_update_check_ignores_downgrades(fake_post_request):
         update_check()
         assert get_config("version_latest") is None
     destroy_ctfd(app)
+
+
+def test_aviso_viejo_se_borra_si_no_se_buscan_actualizaciones():
+    """Este fork se queda en CTFd 3.6.1: sin búsqueda de actualizaciones, un
+    aviso guardado antes no sigue apareciendo en el panel."""
+    app = create_ctfd()
+    with app.app_context():
+        app.config["UPDATE_CHECK"] = False
+        set_config("version_latest", "https://github.com/CTFd/CTFd/releases/tag/9.9.9")
+        update_check()
+        assert get_config("version_latest") is None
+    destroy_ctfd(app)

@@ -263,8 +263,9 @@ def datos_competencia():
         if s.user_id in estudiantes and cuenta(s) in cuentas
     ]
 
-    inicio = _fecha_config("start") or (envios[0].date if envios else None)
-    fin = _fecha_config("end") or (envios[-1].date if envios else None)
+    inicio_cfg, fin_cfg = _fecha_config("start"), _fecha_config("end")
+    inicio = inicio_cfg or (envios[0].date if envios else None)
+    fin = fin_cfg or (envios[-1].date if envios else None)
     # Solo cuenta lo que paso durante la competencia
     envios = [
         s
@@ -297,8 +298,10 @@ def datos_competencia():
             u.user_id in estudiantes
             and cuenta(u) in cuentas
             and u.target in pista_desafio
-            and (inicio is None or u.date is None or u.date >= inicio)
-            and (fin is None or u.date is None or u.date <= fin)
+            # Only the configured dates bound the hints: without them, a hint
+            # opened before the first or after the last submission still counts
+            and (inicio_cfg is None or u.date is None or u.date >= inicio_cfg)
+            and (fin_cfg is None or u.date is None or u.date <= fin_cfg)
         ):
             pistas[pista_desafio[u.target]][cuenta(u)] += 1
 
@@ -338,6 +341,17 @@ def datos_competencia():
         por_nombre.setdefault(d.nombre, []).append(d)
     retos = Challenges.query.order_by(Challenges.id).all()
     ids = {c.id for c in retos}
+    # The category is free text: "criptografia" and "Criptografía" are the
+    # same group. Each group shows the spelling most challenges use.
+    from CTFd.plugins.banco_desafios.banco import normalizar
+
+    grafias = defaultdict(Counter)
+    for c in retos:
+        grafias[normalizar(c.category or "")][(c.category or "").strip()] += 1
+    categoria = {
+        k: max(v.items(), key=lambda kv: (kv[1], kv[0] != kv[0].lower(), kv[0]))[0]
+        for k, v in grafias.items()
+    }
     desafios = []
     for c in retos:
         # Los ocultos solo entran si los jugaron (por ejemplo, si se ocultaron despues)
@@ -369,7 +383,7 @@ def datos_competencia():
             {
                 "id": c.id,
                 "nombre": c.name,
-                "categoria": c.category,
+                "categoria": categoria[normalizar(c.category or "")],
                 "nivel": _nivel(tags[c.id]),
                 "puntaje": c.value,
                 "origen": "banco" if meta["banco"] or meta["codigo"] else "otros",

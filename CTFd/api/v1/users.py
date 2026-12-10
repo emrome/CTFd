@@ -118,6 +118,7 @@ class UserList(Resource):
         else:
             users = (
                 Users.query.filter_by(banned=False, hidden=False, **query_args)
+                .filter(Users.type != "author")
                 .filter(*filters)
                 .paginate(per_page=50, max_per_page=100)
             )

@@ -58,8 +58,8 @@ def test_admin_access():
 
         for route in routes:
             r = client.get(route)
-            assert r.status_code == 302
-            assert r.location.startswith("http://localhost/login")
+            # /admin itself only forwards to login; every real page refuses
+            assert r.status_code == (302 if route == "/admin" else 403)
 
         admin = login_as_user(app, name="admin")
         routes.remove("/admin")

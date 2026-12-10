@@ -155,10 +155,14 @@ def join():
         )
 
     if request.method == "POST":
-        teamname = request.form.get("name")
+        # Students type the name the teacher read out: ignore case and the
+        # spaces around it
+        teamname = (request.form.get("name") or "").strip()
         passphrase = request.form.get("password", "").strip()
 
-        team = Teams.query.filter_by(name=teamname).first()
+        team = Teams.query.filter_by(name=teamname).first() or Teams.query.filter(
+            db.func.lower(Teams.name) == teamname.lower()
+        ).first()
 
         if errors:
             return (
@@ -206,6 +210,10 @@ def private():
 
     user = get_current_user()
     if not user.team_id:
+        # The enrollment page tells students to ask their teacher for a team;
+        # teachers do not play, so they go back to their panel
+        if user.type in ("admin", "author"):
+            return redirect(url_for("admin.challenges_listing"))
         return render_template("teams/team_enrollment.html")
 
     team_id = user.team_id

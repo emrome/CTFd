@@ -12,10 +12,10 @@ const CATEGORIAS = [
 ];
 
 const NIVELES = {
-  facil: "Basic",
-  basico: "Basic",
-  medio: "Intermediate",
-  intermedio: "Intermediate",
+  facil: "Easy",
+  basico: "Easy",
+  medio: "Medium",
+  intermedio: "Medium",
   avanzado: "Advanced",
   introductorio: "Introductory",
 };

@@ -11,7 +11,7 @@ from CTFd.utils.decorators import (
 )
 from CTFd.utils.decorators.visibility import check_challenge_visibility
 from CTFd.utils.helpers import get_errors, get_infos
-from CTFd.utils.user import authed, get_current_team
+from CTFd.utils.user import authed, get_current_team, is_admin, is_author
 
 challenges = Blueprint("challenges", __name__)
 
@@ -29,6 +29,10 @@ def listing():
         pass
     else:
         if is_teams_mode() and get_current_team() is None:
+            # Teachers do not play: the join-a-team page tells them to ask
+            # their teacher. Send them to the challenges they manage instead.
+            if is_admin() or is_author():
+                return redirect(url_for("admin.challenges_listing"))
             return redirect(url_for("teams.private", next=request.full_path))
 
     infos = get_infos()

@@ -25,6 +25,7 @@
 		</div>
 	</div>
 
+	{% if is_admin() %}
 	<div class="modal fade" id="challenge-comments-window" role="dialog">
 		<div class="modal-dialog modal-lg">
 			<div class="modal-content">
@@ -45,6 +46,7 @@
 			</div>
 		</div>
 	</div>
+	{% endif %}
 
 	<div class="jumbotron">
 		<div class="container">

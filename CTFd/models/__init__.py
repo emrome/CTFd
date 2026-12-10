@@ -150,7 +150,10 @@ class Challenges(db.Model):
         from CTFd.utils.config.pages import build_markdown
         from CTFd.utils.helpers import markup
 
-        return markup(build_markdown(self.description))
+        # Always sanitized: authors write descriptions and they render in the
+        # browser of admins and students. The sanitizer keeps style attributes,
+        # so the formatting of the bank's challenges stays the same.
+        return markup(build_markdown(self.description, sanitize=True))
 
     @property
     def plugin_class(self):
@@ -195,7 +198,7 @@ class Hints(db.Model):
         from CTFd.utils.config.pages import build_markdown
         from CTFd.utils.helpers import markup
 
-        return markup(build_markdown(self.content))
+        return markup(build_markdown(self.content, sanitize=True))
 
     @property
     def prerequisites(self):

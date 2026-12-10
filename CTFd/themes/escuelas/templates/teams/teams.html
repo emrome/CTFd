@@ -23,7 +23,7 @@
             </div>
 
             <div class="mb-3 col-md-8">
-              {{ form.q(class="form-control w-100", placeholder=_("Search for matching teams")) }}
+              {{ form.q(class="form-control w-100", placeholder=_("Search teams")) }}
             </div>
 
             <div class="mb-3 col-md-2">
@@ -119,6 +119,8 @@
                 </td>
               {% endif %}
             </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-muted">{% trans %}There are no teams yet{% endtrans %}</td></tr>
           {% endfor %}
 
           </tbody>

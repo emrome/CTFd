@@ -182,8 +182,7 @@ def test_user_isnt_admin():
             "config",
         ]:
             r = client.get("/admin/{}".format(page))
-            assert r.location.startswith("http://localhost/login?next=")
-            assert r.status_code == 302
+            assert r.status_code == 403
     destroy_ctfd(app)
 
 
@@ -493,4 +492,23 @@ def test_registration_code_allows_numeric():
             r = client.post("/register", data=data)
             assert r.status_code == 302
             assert r.location.startswith("http://localhost/challenges")
+    destroy_ctfd(app)
+
+
+def test_signed_in_users_skip_login_and_register_pages():
+    """Someone already signed in is sent to their landing page instead of
+    seeing the login or register form again"""
+    app = create_ctfd()
+    with app.app_context():
+        register_user(app)
+        client = login_as_user(app)
+        for page in ("/login", "/register"):
+            r = client.get(page)
+            assert r.status_code == 302
+            assert r.location.endswith("/challenges")
+
+        admin = login_as_user(app, name="admin", password="password")
+        r = admin.get("/login")
+        assert r.status_code == 302
+        assert r.location.endswith("/admin")
     destroy_ctfd(app)

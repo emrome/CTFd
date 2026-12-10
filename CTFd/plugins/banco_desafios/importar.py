@@ -186,9 +186,12 @@ def importar(seleccionados, banco, incluir_requisitos=True, ocultos=False):
             )
             continue
         if Challenges.query.filter_by(name=desafio.nombre).first():
-            resultado["omitidos"].append(
-                (desafio.nombre, _("already exists in this instance"))
-            )
+            # A requirement that is already here is just what we need: only
+            # the challenges the user picked are reported as skipped
+            if desafio.nombre in nombres_pedidos:
+                resultado["omitidos"].append(
+                    (desafio.nombre, _("already exists in this instance"))
+                )
             continue
         creados.append((desafio, crear_desafio(desafio, ocultos=ocultos)))
         resultado["creados"].append(desafio.nombre)

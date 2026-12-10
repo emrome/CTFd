@@ -43,6 +43,6 @@ def test_api_hint_404():
         client = login_as_user(app)
         for endpoint in endpoints:
             r = client.get(endpoint.format(1))
-            assert r.status_code == 302
-            assert r.location.startswith("http://localhost/login")
+            # Signed in without the role: refused, not sent back to login
+            assert r.status_code == 403
     destroy_ctfd(app)

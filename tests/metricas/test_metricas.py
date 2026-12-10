@@ -144,7 +144,7 @@ def test_vista_solo_admin_o_autor():
             assert r.status_code == 302
         register_user(app)
         client = login_as_user(app)
-        assert client.get("/admin/metricas").status_code == 302
+        assert client.get("/admin/metricas").status_code == 403
 
         client, _ = cliente_admin(app)
         r = client.get("/admin/metricas")
@@ -309,4 +309,38 @@ def test_autor_y_error_conserva_valores():
         assert r.status_code == 400
         assert 'value="40"' in html and 'value="60"' in html
         assert 'class="border p-3 mb-3" id="umbrales"' in html
+    destroy_ctfd(app)
+
+
+def test_pista_despues_del_ultimo_envio_cuenta():
+    """Sin fecha de fin configurada, una pista abierta después del último
+    envío también cuenta: antes el fin era la fecha del último envío."""
+    import datetime
+
+    from CTFd.models import Unlocks, db
+
+    app = create_ctfd(user_mode="teams", enable_plugins=True)
+    with app.app_context():
+        reto = gen_challenge(app.db)
+        pista = gen_hint(app.db, reto.id)
+        rojo = gen_team(app.db, name="Rojo", email="rojo@examplectf.com", member_count=1)
+        alumno = rojo.members[0]
+        gen_fail(app.db, user_id=alumno.id, team_id=rojo.id, challenge_id=reto.id)
+        u = gen_unlock(app.db, user_id=alumno.id, team_id=rojo.id, target=pista.id)
+        u.date = datetime.datetime.utcnow() + datetime.timedelta(minutes=5)
+        db.session.commit()
+        assert Unlocks.query.count() == 1
+
+        datos = datos_competencia()
+        assert datos["desafios"][0]["por_equipo"]["Rojo"]["pistas"] == 1
+    destroy_ctfd(app)
+
+
+def test_categorias_con_distinta_grafia_se_juntan():
+    app = create_ctfd(enable_plugins=True)
+    with app.app_context():
+        gen_challenge(app.db, name="A", category="criptografia")
+        gen_challenge(app.db, name="B", category="Criptografía")
+        datos = datos_competencia()
+        assert {d["categoria"] for d in datos["desafios"]} == {"Criptografía"}
     destroy_ctfd(app)

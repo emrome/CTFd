@@ -3,7 +3,7 @@ Banco de desafios: permite a administradores y autores elegir desafios de un
 repositorio (directorio con challenge.yml en formato ctfcli) e importarlos a la
 instancia sin usar la linea de comandos.
 """
-from flask import Blueprint, render_template, request
+from flask import Blueprint, jsonify, render_template, request
 from flask_babel import lazy_gettext as _l
 
 from CTFd.models import Challenges
@@ -69,6 +69,35 @@ def importar_seleccionados():
     return _vista(resultado=resultado)
 
 
+def _resumen():
+    """Cuantos desafios tiene el banco y cuantos faltan importar."""
+    from flask import current_app
+
+    banco = cargar_banco(directorio_banco(current_app))
+    existentes = {c.name for c in Challenges.query.with_entities(Challenges.name)}
+    return {
+        "disponibles": len(banco),
+        "sin_importar": sum(1 for d in banco if d.nombre not in existentes),
+        "en_instancia": len(existentes),
+    }
+
+
+@banco_desafios.route("/admin/banco/resumen", methods=["GET"])
+@admin_or_author
+def resumen():
+    return jsonify(_resumen())
+
+
+def aviso_banco():
+    """
+    Lo usa la lista de desafios del panel para mostrar el aviso del banco.
+    Se arma en el servidor, junto con la pagina, para que el aviso no aparezca
+    un instante despues y mueva todo lo de abajo.
+    """
+    return _resumen()
+
+
 def load(app):
     app.register_blueprint(banco_desafios)
+    app.jinja_env.globals["aviso_banco"] = aviso_banco
     register_admin_plugin_menu_bar(title=_l("Challenge Bank"), route="/admin/banco")

@@ -188,7 +188,8 @@ function metricas(c, T) {
     casiPct: c.flag_estatica && incorrectos ? casi / incorrectos : null, primeroPct: resolvieron ? alPrimero / resolvieron : null,
     primera: segs.length ? minuto(Math.min(...segs)) : null, tasa: resolvieron / T.length, tasaAcc,
     incPorEq: intentaron ? incorrectos / intentaron : null, pistasPorEq: intentaron ? pistas / intentaron : null,
-    obs: evaluable ? observado(tasaAcc) : null };
+    // Nobody tried it: that says nothing about how hard it is (time, order)
+    obs: evaluable && intentaron ? observado(tasaAcc) : null };
 }
 
 function revisar(c, m) {
@@ -199,6 +200,7 @@ function revisar(c, m) {
     return r;
   }
   if (!m.evaluable) return r;
+  if (!m.intentaron) { r.push(`ningún equipo lo intentó aunque ${m.acceso} tenían acceso: puede haber faltado tiempo o no se vio`); return r; }
   if (m.tasaAcc * 100 < st.uTasa) r.push(`lo resolvieron ${m.resolvieron} de ${m.acceso} equipos con acceso (${pct(m.tasaAcc)})`);
   if (m.incPorEq > st.uInc) r.push(`${f1(m.incPorEq)} intentos incorrectos por equipo`);
   if (c.nivel && c.nivel !== "Introductorio" && ORD[m.obs] > ORD[c.nivel]) r.push(`se comportó como ${m.obs}`);
@@ -286,14 +288,14 @@ const T_DESC = {
 const AYUDA = {
   acceso: "Equipos que resolvieron todos los requisitos previos, o que lo intentaron", tasaAcc: "Resolvieron ÷ equipos con acceso",
   tasa: "Resolvieron ÷ equipos que jugaron", incPorEq: "Envíos incorrectos ÷ equipos que lo intentaron",
-  pistasPorEq: "Pistas desbloqueadas ÷ equipos que lo intentaron", primera: "Minutos desde el inicio",
+  pistasPorEq: "Pistas desbloqueadas ÷ equipos que lo intentaron. Las pistas gratis no se registran: CTFd las muestra sin desbloquearlas", primera: "Minutos desde el inicio",
   obs: "Dificultad observada, según la tasa con acceso",
   casiPct: "Parte de los envíos incorrectos que eran casi la flag (formato, mayúsculas, un carácter, una parte). Solo con flags estáticas",
   primeroPct: "Equipos que lo resolvieron en el primer envío ÷ equipos que lo resolvieron"
 };
 COLS.desafio = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["acceso", "Con acceso", 1],
   ["resolvieron", "Resolvieron", 1], ["tasaAcc", "Tasa con acceso", 1], ["tasa", "Tasa sobre todos", 1],
-  ["incPorEq", "Incorrectos", 1], ["casiPct", "Casi correctos", 1], ["primeroPct", "Al primer envío", 1], ["pistasPorEq", "Pistas", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
+  ["incPorEq", "Incorrectos por equipo", 1], ["casiPct", "Casi correctos", 1], ["primeroPct", "Al primer envío", 1], ["pistasPorEq", "Pistas por equipo", 1], ["primera", "1.ª resolución (min)", 1], ["obs", "Dificultad obs.", 0]];
 COLS.desafioEq = [["nombre", "Desafío", 0], ["categoria", "Categoría", 0], ["nivel", "Nivel", 0], ["intentos", "Intentos", 1],
   ["incorrectos", "Incorrectos", 1], ["pistas", "Pistas", 1], ["primera", "Resuelto en (min)", 1], ["estado", "Estado", 0]];
 COLS.grupo = [["grupo", "", 0], ["n", "Desafíos", 1], ["tasaAcc", "Tasa media con acceso", 1], ["tasa", "Tasa media sobre todos", 1],
@@ -309,6 +311,7 @@ function celda(k, v, row) {
   if (k === "estado") return v === "Resuelto" ? v : `<span class="text-muted">${v}</span>`;
   if (k === "nombre") return esc(v) + (row.rev.length ? ` <span class="badge badge-warning">${st.eq ? "se trabó" : "revisar"}</span>` : "") + (row.estado !== "Resuelto" && !st.eq ? `<small class="text-muted">${row.estado.toLowerCase()}</small>` : "");
   if (k === "obs") {
+    if (v == null && !st.eq && row.evaluable && !row.intentaron) return `<span class="text-muted" title="Ningún equipo lo intentó">sin intentos</span>`;
     if (v == null) return st.eq ? "—" : `<span class="text-muted" title="Menos de ${st.uMin} equipos con acceso">sin muestra</span>`;
     if (!row.c.nivel || row.c.nivel === "Introductorio" || v === row.c.nivel) return v;
     const dificil = ORD[v] > ORD[row.c.nivel];

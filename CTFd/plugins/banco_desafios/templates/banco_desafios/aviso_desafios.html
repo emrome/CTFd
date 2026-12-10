@@ -1,0 +1,42 @@
+{# Aviso del Banco de desafios en la lista de desafios del panel (admin/challenges).
+   Sin desafios cargados explica las tres formas de cargarlos; con desafios, avisa
+   si quedan desafios del banco sin importar. Se arma en el servidor para que no
+   aparezca un instante despues y mueva la pagina. #}
+{% if aviso_banco is defined %}
+{% set d = aviso_banco() %}
+{% if d.en_instancia == 0 %}
+<div class="card mb-4" id="aviso-banco">
+	<div class="card-body">
+		<h4 class="card-title">Todavía no hay desafíos en esta competencia</h4>
+		<p class="text-muted">Podés cargarlos de tres formas. En las tres, cada desafío lleva etiquetas
+			<code>clave: valor</code> (nivel, tema, dimensión CIA, habilidad, origen) que después agrupan las
+			<a href="{{ request.script_root }}/admin/metricas">Métricas</a>.</p>
+		<div class="row">
+			<div class="col-md-4 mb-3"><div class="border rounded p-3 h-100">
+				<h5>1. Banco de desafíos</h5>
+				<p class="small mb-2">
+					{% if d.disponibles %}<b>{{ d.disponibles }} desafío{{ '' if d.disponibles == 1 else 's' }}</b> listo{{ '' if d.disponibles == 1 else 's' }} para usar, ya clasificado{{ '' if d.disponibles == 1 else 's' }} y con sus etiquetas.
+					{% else %}El banco está vacío o no está configurado.{% endif %}
+					Los filtrás por categoría, nivel o habilidad y los importás con un clic.</p>
+				{% if d.disponibles %}<a class="btn btn-primary btn-sm" href="{{ url_for('banco_desafios.listado') }}">Elegir desafíos del banco</a>{% endif %}
+			</div></div>
+			<div class="col-md-4 mb-3"><div class="border rounded p-3 h-100">
+				<h5>2. Crear uno propio</h5>
+				<p class="small mb-2">Completás nombre, consigna y flag. Al ponerle etiquetas, la plataforma te sugiere las de la lista estándar.</p>
+				<a class="btn btn-primary btn-sm" href="{{ url_for('admin.challenges_new') }}">Crear desafío</a>
+			</div></div>
+			<div class="col-md-4 mb-3"><div class="border rounded p-3 h-100">
+				<h5>3. Carga masiva con ctfcli</h5>
+				<p class="small mb-2">Para quien maneja la línea de comandos: cada <code>challenge.yml</code> trae sus etiquetas en <code>tags</code>.
+					Después podés revisarlas en <a href="{{ request.script_root }}/admin/etiquetas">Etiquetas</a>.</p>
+			</div></div>
+		</div>
+	</div>
+</div>
+{% elif d.sin_importar %}
+<div class="alert alert-info d-flex justify-content-between align-items-center" id="aviso-banco">
+	<span>El <b>Banco de desafíos</b> tiene {{ d.sin_importar }} desafío{{ '' if d.sin_importar == 1 else 's' }} que todavía no importaste, ya clasificado{{ '' if d.sin_importar == 1 else 's' }} y con sus etiquetas.</span>
+	<a class="btn btn-sm btn-primary ml-3" href="{{ url_for('banco_desafios.listado') }}">Ver el banco</a>
+</div>
+{% endif %}
+{% endif %}

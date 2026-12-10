@@ -131,7 +131,7 @@ def test_usuario_comun_no_accede(tmpdir):
         register_user(app)
         client = login_as_user(app)
         r = client.get("/admin/banco")
-        assert r.status_code == 302
+        assert r.status_code == 403
     destroy_ctfd(app)
 
 
@@ -546,3 +546,52 @@ def test_yml_raro_no_rompe_el_listado(tmpdir):
         assert r.status_code == 200
         assert "unknown type" in r.get_data(as_text=True)
     destroy_ctfd(app)
+
+
+def test_resumen_para_el_aviso_en_desafios(tmpdir):
+    """La lista de desafios del panel avisa cuantos desafios del banco faltan importar."""
+    app = create_ctfd(enable_plugins=True)
+    app.config["BANCO_DESAFIOS_DIR"] = crear_banco(tmpdir)
+    with app.app_context():
+        client = cliente_admin(app)
+        assert client.get("/admin/banco/resumen").get_json() == {
+            "disponibles": 2,
+            "sin_importar": 2,
+            "en_instancia": 0,
+        }
+        html = client.get("/admin/challenges").get_data(as_text=True)
+        assert "Todavía no hay desafíos en esta competencia" in html
+        assert "<b>2 desafíos</b>" in html
+        importar_http(client, ["osint/primero"])
+        assert client.get("/admin/banco/resumen").get_json() == {
+            "disponibles": 2,
+            "sin_importar": 1,
+            "en_instancia": 1,
+        }
+        html = client.get("/admin/challenges").get_data(as_text=True)
+        # El aviso viene en el HTML de la pagina, no lo agrega un script despues
+        assert 'id="aviso-banco"' in html
+        assert "1 desafío que todavía no importaste" in html
+        assert "Todavía no hay desafíos" not in html
+
+        register_user(app)
+        alumno = login_as_user(app)
+        assert alumno.get("/admin/banco/resumen").status_code == 403
+    destroy_ctfd(app)
+
+
+def test_filtros_usan_las_etiquetas_del_yml(tmpdir):
+    """Si el challenge.yml trae etiquetas cia: y habilidad:, el listado y sus
+    filtros usan esas (las mismas que agrupan las métricas), no el pedagogy."""
+    yml = desafio_simple("Con etiquetas") + (
+        'tags:\n- "cia: integridad"\n- "habilidad: observación"\n'
+        '- "habilidad: evaluación"\n'
+        'pedagogy:\n  cia_dimension: "Confidencialidad"\n'
+        '  skill: "Observación y concientización"\n'
+    )
+    escribir(tmpdir, "con", yml)
+    escribir(tmpdir, "sin", desafio_simple("Sin etiquetas") + 'pedagogy:\n  skill: "Lectura"\n')
+    banco = {d.nombre: d for d in cargar_banco(str(tmpdir))}
+    assert banco["Con etiquetas"].habilidades == ["observación", "evaluación"]
+    assert banco["Con etiquetas"].dimensiones_cia == ["integridad"]
+    assert banco["Sin etiquetas"].habilidades == ["Lectura"]

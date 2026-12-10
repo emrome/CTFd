@@ -222,11 +222,24 @@ class Desafio(object):
 
     @property
     def dimensiones_cia(self):
-        return separar(self.pedagogia["cia_dimension"])
+        return self._de_etiquetas("cia") or separar(self.pedagogia["cia_dimension"])
 
     @property
     def habilidades(self):
-        return separar(self.pedagogia["skill"])
+        return self._de_etiquetas("habilidad") or separar(self.pedagogia["skill"])
+
+    def _de_etiquetas(self, clave):
+        """
+        Valores de las etiquetas `clave: valor` del challenge.yml. Si las hay,
+        mandan sobre el bloque pedagogy: son las mismas que se importan y que
+        agrupan las metricas, asi el filtro del banco usa la misma taxonomia.
+        """
+        valores = []
+        for tag in self.tags:
+            k, valor = separar_etiqueta(tag)
+            if k == clave and valor:
+                valores.append(valor)
+        return valores
 
     @property
     def claves_cia(self):

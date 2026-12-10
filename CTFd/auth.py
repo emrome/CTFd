@@ -208,7 +208,7 @@ def reset_password(data=None):
 def register():
     errors = get_errors()
     if current_user.authed():
-        return redirect(url_for("challenges.listing"))
+        return redirect(landing_after_login(current_user.get_current_user()))
 
     num_users_limit = int(get_config("num_users", default=0))
     num_users = Users.query.filter_by(banned=False, hidden=False).count()
@@ -387,6 +387,10 @@ def register():
 @ratelimit(method="POST", limit=10, interval=5)
 def login():
     errors = get_errors()
+    if request.method == "GET" and current_user.authed():
+        # Someone already signed in has nothing to do here: showing the form
+        # with their name in the navbar looks like a broken session.
+        return redirect(landing_after_login(current_user.get_current_user()))
     if request.method == "POST":
         name = request.form["name"]
 

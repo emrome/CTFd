@@ -98,10 +98,26 @@ def test_solo_admin_o_autor():
         client = login_as_user(app)
         with client.session_transaction() as sess:
             nonce = sess.get("nonce")
-        assert client.get("/admin/etiquetas").status_code == 302
+        assert client.get("/admin/etiquetas").status_code == 403
         client.post(
             "/admin/etiquetas/asignar",
             data={"valor": "tema: x", "desafio": [a_id], "nonce": nonce},
         )
         assert valores("Uno") == []
+    destroy_ctfd(app)
+
+
+def test_no_se_repiten_ni_quedan_vacias():
+    """La API no guarda una etiqueta vacía ni una que el desafío ya tiene,
+    aunque cambien las mayúsculas"""
+    app = create_ctfd(enable_plugins=True)
+    with app.app_context():
+        a_id = gen_challenge(app.db, name="Uno").id
+        client = login_as_user(app, name="admin", password="password")
+        ok = client.post("/api/v1/tags", json={"challenge": a_id, "value": " tema: contraseñas "})
+        assert ok.status_code == 200
+        assert ok.get_json()["data"]["value"] == "tema: contraseñas"
+        assert client.post("/api/v1/tags", json={"challenge": a_id, "value": "Tema: Contraseñas"}).status_code == 400
+        assert client.post("/api/v1/tags", json={"challenge": a_id, "value": "   "}).status_code == 400
+        assert Tags.query.filter_by(challenge_id=a_id).count() == 1
     destroy_ctfd(app)
