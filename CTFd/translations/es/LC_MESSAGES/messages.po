@@ -6067,3 +6067,24 @@ msgstr "Dinámico: da menos puntos a medida que más equipos lo resuelven"
 #: CTFd/themes/escuelas/templates/acerca.html
 msgid "Outreach area of LINTI"
 msgstr "Extensión del LINTI"
+
+#: CTFd/themes/escuelas/templates/users/users.html
+msgid "Search participants"
+msgstr "Buscar participantes"
+
+#: CTFd/themes/escuelas/templates/teams/teams.html
+msgid "Search teams"
+msgstr "Buscar equipos"
+
+#: CTFd/themes/escuelas/templates/users/users.html
+#, python-format
+msgid "Searching for participants with <strong>%(field)s</strong> matching <strong>%(q)s</strong>"
+msgstr "Buscando participantes con <strong>%(field)s</strong> que coincida con <strong>%(q)s</strong>"
+
+#: CTFd/themes/escuelas/templates/users/users.html
+msgid "There are no participants yet"
+msgstr "Todavía no hay participantes"
+
+#: CTFd/themes/escuelas/templates/teams/teams.html
+msgid "There are no teams yet"
+msgstr "Todavía no hay equipos"

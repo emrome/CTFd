@@ -102,7 +102,7 @@
                 {% if Configs.user_mode == "teams" %}
                   <li>
                     <a class="dropdown-item" href="{{ url_for('teams.listing') }}">
-                      <i class="fas fa-list" aria-hidden="true"></i> {{ _("All teams") }}
+                      <i class="fas fa-list" aria-hidden="true"></i> {% trans %}Teams{% endtrans %}
                     </a>
                   </li>
                 {% endif %}
