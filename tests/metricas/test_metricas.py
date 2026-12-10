@@ -334,3 +334,13 @@ def test_pista_despues_del_ultimo_envio_cuenta():
         datos = datos_competencia()
         assert datos["desafios"][0]["por_equipo"]["Rojo"]["pistas"] == 1
     destroy_ctfd(app)
+
+
+def test_categorias_con_distinta_grafia_se_juntan():
+    app = create_ctfd(enable_plugins=True)
+    with app.app_context():
+        gen_challenge(app.db, name="A", category="criptografia")
+        gen_challenge(app.db, name="B", category="Criptografía")
+        datos = datos_competencia()
+        assert {d["categoria"] for d in datos["desafios"]} == {"Criptografía"}
+    destroy_ctfd(app)

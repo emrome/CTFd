@@ -28,6 +28,8 @@ def listing():
 
     users = (
         Users.query.filter_by(banned=False, hidden=False)
+        # Authors are teachers, not participants
+        .filter(Users.type != "author")
         .filter(*filters)
         .order_by(Users.id.asc())
         .paginate(per_page=50)

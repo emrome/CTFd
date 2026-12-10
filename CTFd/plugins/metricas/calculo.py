@@ -341,6 +341,17 @@ def datos_competencia():
         por_nombre.setdefault(d.nombre, []).append(d)
     retos = Challenges.query.order_by(Challenges.id).all()
     ids = {c.id for c in retos}
+    # The category is free text: "criptografia" and "Criptografía" are the
+    # same group. Each group shows the spelling most challenges use.
+    from CTFd.plugins.banco_desafios.banco import normalizar
+
+    grafias = defaultdict(Counter)
+    for c in retos:
+        grafias[normalizar(c.category or "")][(c.category or "").strip()] += 1
+    categoria = {
+        k: max(v.items(), key=lambda kv: (kv[1], kv[0] != kv[0].lower(), kv[0]))[0]
+        for k, v in grafias.items()
+    }
     desafios = []
     for c in retos:
         # Los ocultos solo entran si los jugaron (por ejemplo, si se ocultaron despues)
@@ -372,7 +383,7 @@ def datos_competencia():
             {
                 "id": c.id,
                 "nombre": c.name,
-                "categoria": c.category,
+                "categoria": categoria[normalizar(c.category or "")],
                 "nivel": _nivel(tags[c.id]),
                 "puntaje": c.value,
                 "origen": "banco" if meta["banco"] or meta["codigo"] else "otros",

@@ -155,10 +155,14 @@ def join():
         )
 
     if request.method == "POST":
-        teamname = request.form.get("name")
+        # Students type the name the teacher read out: ignore case and the
+        # spaces around it
+        teamname = (request.form.get("name") or "").strip()
         passphrase = request.form.get("password", "").strip()
 
-        team = Teams.query.filter_by(name=teamname).first()
+        team = Teams.query.filter_by(name=teamname).first() or Teams.query.filter(
+            db.func.lower(Teams.name) == teamname.lower()
+        ).first()
 
         if errors:
             return (

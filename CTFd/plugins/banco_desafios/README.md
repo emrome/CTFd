@@ -69,7 +69,7 @@ La página **Desafíos** del panel muestra que el banco existe:
 - Si la competencia todavía no tiene desafíos, muestra las tres formas de cargarlos: el banco (con cuántos desafíos tiene), crear uno a mano o usar ctfcli.
 - Si ya hay desafíos y quedan desafíos del banco sin importar, muestra un aviso con la cantidad y un link al banco.
 
-Los datos salen de `/admin/banco/resumen`.
+El aviso se arma en el servidor junto con la página (`templates/banco_desafios/aviso_desafios.html`), así no aparece un instante después ni mueve la lista. Los mismos datos están en `/admin/banco/resumen`, en JSON.
 
 ## Formato del banco
 

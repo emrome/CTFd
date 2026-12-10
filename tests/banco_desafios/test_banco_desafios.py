@@ -559,6 +559,9 @@ def test_resumen_para_el_aviso_en_desafios(tmpdir):
             "sin_importar": 2,
             "en_instancia": 0,
         }
+        html = client.get("/admin/challenges").get_data(as_text=True)
+        assert "Todavía no hay desafíos en esta competencia" in html
+        assert "<b>2 desafíos</b>" in html
         importar_http(client, ["osint/primero"])
         assert client.get("/admin/banco/resumen").get_json() == {
             "disponibles": 2,
@@ -566,7 +569,10 @@ def test_resumen_para_el_aviso_en_desafios(tmpdir):
             "en_instancia": 1,
         }
         html = client.get("/admin/challenges").get_data(as_text=True)
-        assert "/plugins/banco_desafios/assets/banco.js" in html
+        # El aviso viene en el HTML de la pagina, no lo agrega un script despues
+        assert 'id="aviso-banco"' in html
+        assert "1 desafío que todavía no importaste" in html
+        assert "Todavía no hay desafíos" not in html
 
         register_user(app)
         alumno = login_as_user(app)

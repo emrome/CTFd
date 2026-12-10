@@ -463,6 +463,10 @@ class TeamMembers(Resource):
         if user.team_id is None:
             team.members.append(user)
             db.session.commit()
+            # The student's cached attributes still say "no team": without
+            # this, Challenges stays empty until they log in again
+            clear_user_session(user_id=user.id)
+            clear_team_session(team_id=team.id)
         else:
             return (
                 {
@@ -500,6 +504,9 @@ class TeamMembers(Resource):
             Unlocks.query.filter_by(user_id=user.id).delete()
 
             db.session.commit()
+            clear_user_session(user_id=user.id)
+            clear_team_session(team_id=team.id)
+            clear_standings()
         else:
             return (
                 {

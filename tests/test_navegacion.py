@@ -269,3 +269,49 @@ def test_docente_sin_equipo_no_ve_la_inscripcion():
         register_user(app)
         assert login_as_user(app).get("/team").status_code == 200
     destroy_ctfd(app)
+
+
+def test_estudiante_sumada_por_la_docente_ve_los_desafios():
+    """Si la docente suma a una estudiante a un equipo desde el panel, la
+    estudiante ve los desafíos sin volver a entrar."""
+    app = create_ctfd(user_mode="teams")
+    with app.app_context():
+        gen_challenge(app.db)
+        register_user(app)
+        alumna = login_as_user(app)
+        assert alumna.get("/api/v1/challenges").status_code == 403
+        admin = login_as_user(app, name="admin")
+        t = admin.post("/api/v1/teams", json={"name": "Uno", "password": "x"}).get_json()["data"]
+        admin.post("/api/v1/teams/{}/members".format(t["id"]), json={"user_id": 2})
+        assert alumna.get("/api/v1/challenges").status_code == 200
+    destroy_ctfd(app)
+
+
+def test_unirse_ignora_mayusculas_y_espacios():
+    app = create_ctfd(user_mode="teams")
+    with app.app_context():
+        admin = login_as_user(app, name="admin")
+        admin.post("/api/v1/teams", json={"name": "Los Cifradores", "password": "clave"})
+        register_user(app)
+        alumna = login_as_user(app)
+        with alumna.session_transaction() as sess:
+            nonce = sess.get("nonce")
+        r = alumna.post("/teams/join", data={"name": "  los cifradores ", "password": "clave", "nonce": nonce})
+        assert r.status_code == 302
+        assert Users.query.filter_by(name="user").first().team_id is not None
+    destroy_ctfd(app)
+
+
+def test_autoras_no_figuran_como_participantes():
+    app = create_ctfd()
+    with app.app_context():
+        db.session.add(
+            Authors(name="autora", email="autora@examplectf.com", password="password")
+        )
+        db.session.commit()
+        register_user(app)
+        client = login_as_user(app)
+        assert "autora" not in html(client, "/users")
+        nombres = [u["name"] for u in client.get("/api/v1/users").get_json()["data"]]
+        assert "autora" not in nombres and "user" in nombres
+    destroy_ctfd(app)
